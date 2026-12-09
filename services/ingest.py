@@ -154,7 +154,20 @@ def _unpaywall(doi):
     }
 
 
+def _verify_pdf_url(url):
+    """Verify direct HTTPS PDF links with headers only; never fetch PDF content."""
+    if not url or not str(url).lower().startswith("https://"):
+        return False
+    try:
+        response = requests.head(url, allow_redirects=True, timeout=15,
+            headers={"User-Agent": "AUORR-OA-link-check/1.0"})
+        return response.status_code == 200 and "application/pdf" in response.headers.get("Content-Type", "").lower()
+    except requests.RequestException:
+        return False
+
+
 def _save_record(record, oa):
+    pdf_verified = _verify_pdf_url(oa.get("pdf"))
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
@@ -162,7 +175,7 @@ def _save_record(record, oa):
                 INSERT INTO articles
                     (doi,title,publication_year,document_type,journal,publisher,
                      oa_status,oa_license,landing_page_url,pdf_url,pdf_url_verified)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,FALSE)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (doi) DO UPDATE SET
                     title=EXCLUDED.title,
                     publication_year=COALESCE(EXCLUDED.publication_year,articles.publication_year),
@@ -173,21 +186,20 @@ def _save_record(record, oa):
                     oa_license=EXCLUDED.oa_license,
                     landing_page_url=COALESCE(EXCLUDED.landing_page_url,articles.landing_page_url),
                     pdf_url=COALESCE(EXCLUDED.pdf_url,articles.pdf_url),
+                    pdf_url_verified=(articles.pdf_url_verified OR EXCLUDED.pdf_url_verified),
                     updated_at=NOW()
                 RETURNING id
                 """,
                 (record["doi"],record["title"],record["year"],record.get("document_type"),
                  record.get("journal"),record.get("publisher"),oa["status"],oa.get("license"),
-                 oa.get("landing") or record.get("landing"),oa.get("pdf")),
+                 oa.get("landing") or record.get("landing"),oa.get("pdf"),pdf_verified),
             )
             article_id = cur.fetchone()["id"]
-
             cur.execute(
                 """
                 INSERT INTO article_indexing
                     (article_id,database_name,source_record_id,verification_source)
-                VALUES (%s,%s,%s,%s)
-                ON CONFLICT DO NOTHING
+                VALUES (%s,%s,%s,%s) ON CONFLICT DO NOTHING
                 """,
                 (article_id,record["source"],record.get("source_id") or record["doi"],
                  "Direct authorised API record"),
@@ -201,38 +213,24 @@ def _save_record(record, oa):
                 if author_row:
                     author_id = author_row["id"]
                 else:
-                    cur.execute(
-                        "INSERT INTO authors(display_name) VALUES (%s) RETURNING id",
-                        (clean_name,),
-                    )
+                    cur.execute("INSERT INTO authors(display_name) VALUES (%s) RETURNING id", (clean_name,))
                     author_id = cur.fetchone()["id"]
                 cur.execute(
-                    """
-                    INSERT INTO article_authors(article_id,author_id,author_position)
-                    VALUES (%s,%s,%s) ON CONFLICT DO NOTHING
-                    """,
+                    """INSERT INTO article_authors(article_id,author_id,author_position)
+                       VALUES (%s,%s,%s) ON CONFLICT DO NOTHING""",
                     (article_id,author_id,position),
                 )
-            if oa.get("landing"):
-                cur.execute(
-                    """
-                    INSERT INTO oa_locations
-                        (article_id,host_type,version,url,is_pdf,license,evidence_source)
-                    VALUES (%s,%s,%s,%s,FALSE,%s,'Unpaywall')
-                    ON CONFLICT DO NOTHING
-                    """,
-                    (article_id,oa.get("host_type"),oa.get("version"),oa["landing"],oa.get("license")),
-                )
-            if oa.get("pdf"):
-                cur.execute(
-                    """
-                    INSERT INTO oa_locations
-                        (article_id,host_type,version,url,is_pdf,license,evidence_source)
-                    VALUES (%s,%s,%s,%s,TRUE,%s,'Unpaywall')
-                    ON CONFLICT DO NOTHING
-                    """,
-                    (article_id,oa.get("host_type"),oa.get("version"),oa["pdf"],oa.get("license")),
-                )
+            for url, is_pdf in ((oa.get("landing"),False),(oa.get("pdf"),True)):
+                if not url:
+                    continue
+                cur.execute("SELECT 1 FROM oa_locations WHERE article_id=%s AND url=%s LIMIT 1",(article_id,url))
+                if not cur.fetchone():
+                    cur.execute(
+                        """INSERT INTO oa_locations
+                           (article_id,host_type,version,url,is_pdf,license,evidence_source)
+                           VALUES (%s,%s,%s,%s,%s,%s,'Unpaywall')""",
+                        (article_id,oa.get("host_type"),oa.get("version"),url,is_pdf,oa.get("license")),
+                    )
     return article_id
 
 
