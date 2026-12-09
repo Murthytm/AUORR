@@ -414,13 +414,13 @@ def render_admin():
     with tabs[3]:
         st.warning("Pilot operation writes eligible article metadata to Neon. It does not download or store PDF files.")
         year = st.number_input("Publication year", min_value=2000, max_value=2026, value=2025)
-        limit = st.number_input("Maximum records per database", min_value=1, max_value=25, value=25)
-        confirm = st.checkbox("I authorise this metadata indexing operation.")
-        if st.button("Run indexing pilot", disabled=not confirm):
+        st.info("AUORR will retrieve all records returned by the selected year's Scopus and Web of Science API searches. There is no fixed 25-record limit. API subscription limits, result-window rules and rate quotas still apply.")
+        confirm = st.checkbox("I authorise indexing all available records for this publication year.")
+        if st.button("Run year-wide indexing", disabled=not confirm):
             try:
                 from services.ingest import run_pilot
                 with st.spinner("Checking Scopus, Web of Science and OA locations..."):
-                    st.json(run_pilot(year=int(year), limit=int(limit)))
+                    st.json(run_pilot(year=int(year)))
             except Exception as exc:
                 st.error(f"Indexing pilot failed: {exc}")
 
