@@ -11,8 +11,9 @@ st.markdown("""
 #MainMenu,footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
 div[data-testid="stAppViewContainer"] {
- background:linear-gradient(90deg,rgba(255,250,246,.91),rgba(255,250,246,.73) 52%,rgba(255,250,246,.34)),
- url("https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=2200&q=85") center center/cover fixed;
+ background:
+ linear-gradient(90deg,rgba(255,255,255,.94),rgba(255,255,255,.86) 48%,rgba(255,255,255,.76)),
+ url("https://aulibrary.alliance.edu.in/web/sites/default/files/2026-03/NLW%20Workshop.jpeg") center center/cover fixed;
 }
 div[data-testid="stMain"] {background:transparent;}
 .au-topline {height:6px;background:var(--au-gold);margin:0 -3.2vw;}
@@ -23,7 +24,7 @@ div[data-testid="stMain"] {background:transparent;}
 .au-sub {font-size:13px;opacity:.92;margin-top:6px;letter-spacing:.2px;}
 .au-headerline {height:1px;background:rgba(255,255,255,.24);margin:16px 0 11px;}
 .au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.95;}
-.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;}
+.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.52),rgba(255,255,255,.34)),url("https://aulibrary.alliance.edu.in/web/sites/default/files/2026-03/Saraswatipooja.jpeg") center 42%/cover;border-radius:18px;margin:10px auto 20px;max-width:1500px;}
 .au-hero h1 {font-size:clamp(34px,4vw,56px);color:var(--au-maroon);font-weight:800;margin:0 0 12px;text-shadow:0 1px 10px rgba(255,255,255,.55);}
 .au-hero p {font-size:clamp(15px,1.4vw,19px);color:#343b49;margin:0 auto;max-width:850px;font-weight:550;}
 .au-searchpanel {background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.9);border-radius:18px;padding:clamp(20px,3vw,38px);box-shadow:0 18px 50px rgba(31,25,25,.15);margin:10px auto 34px;max-width:1120px;}
@@ -141,7 +142,7 @@ def render_header():
       <div class="au-topline"></div>
       <div class="au-header">
         <div class="au-brandrow">
-          <div class="au-logo">📚</div>
+          <div class="au-logo"><img src="https://aulibrary.alliance.edu.in/web/sites/default/files/aulogonaac.png" alt="Alliance University Central Library logo" style="width:48px;height:48px;object-fit:contain;background:#fff;border-radius:50%;padding:3px;"></div>
           <div>
             <div class="au-brand">AUORR</div>
             <div class="au-sub">ALLIANCE UNIVERSITY OPEN RESEARCH DISCOVERY</div>
