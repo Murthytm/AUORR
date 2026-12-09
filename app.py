@@ -62,7 +62,7 @@ def search_articles(query="", indexing=None, oa_type=None, year_from=None, year_
                             OR COALESCE(ol.license,'') ILIKE %s OR ol.url ILIKE %s
                             OR COALESCE(ol.evidence_source,'') ILIKE %s))
         )""")
-        params.extend([term] * 19)
+        params.extend([term] * 21)
     for value, column in [(subject,"subject"),(journal,"journal"),(publisher,"publisher")]:
         if value.strip():
             conditions.append(f"COALESCE(a.{column},'') ILIKE %s")
