@@ -2,61 +2,48 @@ import streamlit as st
 from database import get_connection, test_connection, get_schema_status
 from services.api_clients import test_scopus, test_wos, test_unpaywall
 
-st.set_page_config(
-    page_title="AUORR | Alliance University",
-    page_icon="📚",
-    layout="wide",
-)
+st.set_page_config(page_title="AUORR | Alliance University", page_icon="📚", layout="wide")
 
-st.markdown(
-    """
-    <style>
-    .block-container {padding-top: 2rem; padding-bottom: 3rem;}
-    .auorr-subtitle {color: #6b7280; margin-top: -0.7rem; margin-bottom: 1.2rem;}
-    .auorr-result {padding: 0.2rem 0;}
-    </style>
-    """,
-    unsafe_allow_html=True,
-)
+st.markdown("""
+<style>
+:root { --au-maroon:#78172b; --au-gold:#c7a45b; }
+.block-container {max-width: 1250px; padding-top: 0.8rem; padding-bottom: 2rem;}
+#MainMenu, footer {visibility:hidden;}
+header[data-testid="stHeader"] {background:transparent;}
+.au-header {background:linear-gradient(110deg,#641326,#8b2338); color:white; padding:24px 32px; border-radius:0 0 12px 12px; margin:0 0 28px 0;}
+.au-brand {font-size:30px; font-weight:750; letter-spacing:.4px; margin:0;}
+.au-sub {font-size:14px; opacity:.92; margin-top:4px;}
+.au-rule {height:4px; background:#c7a45b; border:0; margin:0 0 24px 0;}
+.au-footer {background:#f4f1ed; border-top:3px solid #c7a45b; padding:18px 24px; border-radius:8px; color:#4b5563; font-size:13px; margin-top:36px;}
+.stButton>button[kind="primary"],button[kind="primary"] {background:#78172b; border-color:#78172b;}
+.result-title {font-size:18px; font-weight:650; color:#78172b;}
+</style>
+""", unsafe_allow_html=True)
 
-st.title("📚 AUORR")
-st.markdown(
-    '<div class="auorr-subtitle">Alliance University Open Research Discovery</div>',
-    unsafe_allow_html=True,
-)
-st.info(
-    "Discover open-access research records verified against Scopus and/or Web of Science. "
-    "AUORR stores article metadata and links to authorised full text; it does not host PDFs."
-)
 
-def search_articles(
-    query="", indexing=None, oa_type=None, year_from=None, year_to=None,
-    document_types=None, subject="", author="", journal="", publisher=""
-):
+def search_articles(query="", indexing=None, oa_type=None, year_from=None, year_to=None,
+                    document_types=None, subject="", author="", journal="", publisher=""):
     conditions = ["1=1"]
     params = []
-
     if query.strip():
         term = f"%{query.strip()}%"
-        conditions.append(
-            """(
-                a.title ILIKE %s
-                OR COALESCE(a.abstract, '') ILIKE %s
-                OR COALESCE(a.doi, '') ILIKE %s
-                OR COALESCE(a.subject, '') ILIKE %s
-                OR COALESCE(a.journal, '') ILIKE %s
-                OR COALESCE(a.publisher, '') ILIKE %s
-                OR EXISTS (
-                    SELECT 1
-                    FROM article_authors aa
-                    JOIN authors au ON au.id = aa.author_id
-                    WHERE aa.article_id = a.id
-                      AND au.display_name ILIKE %s
-                )
-            )"""
-        )
-        params.extend([term, term, term, term, term, term, term])
-
+        conditions.append("""(
+            a.title ILIKE %s OR COALESCE(a.abstract,'') ILIKE %s
+            OR COALESCE(a.doi,'') ILIKE %s OR COALESCE(a.subject,'') ILIKE %s
+            OR COALESCE(a.journal,'') ILIKE %s OR COALESCE(a.publisher,'') ILIKE %s
+            OR EXISTS (SELECT 1 FROM article_authors aa JOIN authors au ON au.id=aa.author_id
+                       WHERE aa.article_id=a.id AND au.display_name ILIKE %s)
+        )""")
+        params.extend([term] * 7)
+    for value, column in [(subject,"subject"),(journal,"journal"),(publisher,"publisher")]:
+        if value.strip():
+            conditions.append(f"COALESCE(a.{column},'') ILIKE %s")
+            params.append(f"%{value.strip()}%")
+    if author.strip():
+        conditions.append("""EXISTS (SELECT 1 FROM article_authors aa
+            JOIN authors au ON au.id=aa.author_id
+            WHERE aa.article_id=a.id AND au.display_name ILIKE %s)""")
+        params.append(f"%{author.strip()}%")
     if year_from is not None:
         conditions.append("(a.publication_year IS NULL OR a.publication_year >= %s)")
         params.append(year_from)
@@ -66,366 +53,274 @@ def search_articles(
     if document_types:
         conditions.append("a.document_type = ANY(%s)")
         params.append(document_types)
-    if subject.strip():
-        conditions.append("COALESCE(a.subject, '') ILIKE %s")
-        params.append(f"%{subject.strip()}%")
-    if journal.strip():
-        conditions.append("COALESCE(a.journal, '') ILIKE %s")
-        params.append(f"%{journal.strip()}%")
-    if publisher.strip():
-        conditions.append("COALESCE(a.publisher, '') ILIKE %s")
-        params.append(f"%{publisher.strip()}%")
-    if author.strip():
-        conditions.append("""
-            EXISTS (
-                SELECT 1 FROM article_authors aa
-                JOIN authors au ON au.id = aa.author_id
-                WHERE aa.article_id = a.id AND au.display_name ILIKE %s
-            )
-        """)
-        params.append(f"%{author.strip()}%")
     if oa_type:
-        conditions.append("LOWER(COALESCE(a.oa_status, '')) = ANY(%s)")
-        params.append([value.lower() for value in oa_type])
+        conditions.append("LOWER(COALESCE(a.oa_status,'')) = ANY(%s)")
+        params.append([v.lower() for v in oa_type])
 
     sql = f"""
         SELECT a.*,
-            COALESCE((
-                SELECT string_agg(au.display_name, ', ' ORDER BY aa.author_position)
-                FROM article_authors aa
-                JOIN authors au ON au.id = aa.author_id
-                WHERE aa.article_id = a.id
-            ), '') AS authors,
-            EXISTS (
-                SELECT 1 FROM article_indexing ix
-                WHERE ix.article_id = a.id AND ix.database_name = 'Scopus'
-            ) AS scopus_indexed,
-            EXISTS (
-                SELECT 1 FROM article_indexing ix
-                WHERE ix.article_id = a.id AND ix.database_name = 'Web of Science'
-            ) AS wos_indexed
-        FROM articles a
-        WHERE {" AND ".join(conditions)}
-        ORDER BY a.publication_year DESC NULLS LAST, a.title
-        LIMIT 200
+          COALESCE((SELECT string_agg(au.display_name, ', ' ORDER BY aa.author_position)
+                    FROM article_authors aa JOIN authors au ON au.id=aa.author_id
+                    WHERE aa.article_id=a.id),'') AS authors,
+          EXISTS(SELECT 1 FROM article_indexing ix WHERE ix.article_id=a.id AND ix.database_name='Scopus') AS scopus_indexed,
+          EXISTS(SELECT 1 FROM article_indexing ix WHERE ix.article_id=a.id AND ix.database_name='Web of Science') AS wos_indexed
+        FROM articles a WHERE {" AND ".join(conditions)}
+        ORDER BY a.publication_year DESC NULLS LAST, a.title LIMIT 500
     """
-
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(sql, params)
-            records = cur.fetchall()
-
-    if indexing:
-        selected = set(indexing)
-        if "Both" in selected:
-            records = [r for r in records if r["scopus_indexed"] and r["wos_indexed"]]
-        else:
-            records = [
-                r for r in records
-                if (("Scopus" in selected and r["scopus_indexed"])
-                    or ("Web of Science" in selected and r["wos_indexed"]))
-            ]
-    return records
+            return cur.fetchall()
 
 
 def get_catalogue_stats():
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute("""
-                SELECT
-                    COUNT(*) AS total,
-                    COUNT(*) FILTER (WHERE oa_status IS NOT NULL) AS oa_records,
-                    COUNT(*) FILTER (WHERE pdf_url_verified AND pdf_url IS NOT NULL) AS verified_pdfs,
-                    COUNT(*) FILTER (WHERE EXISTS (
-                        SELECT 1 FROM article_indexing ix
-                        WHERE ix.article_id=articles.id AND ix.database_name='Scopus'
-                    )) AS scopus_records,
-                    COUNT(*) FILTER (WHERE EXISTS (
-                        SELECT 1 FROM article_indexing ix
-                        WHERE ix.article_id=articles.id AND ix.database_name='Web of Science'
-                    )) AS wos_records
+                SELECT COUNT(*) AS total,
+                  COUNT(*) FILTER (WHERE oa_status IS NOT NULL) AS oa_records,
+                  COUNT(*) FILTER (WHERE pdf_url_verified AND pdf_url IS NOT NULL) AS verified_pdfs,
+                  COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM article_indexing ix
+                    WHERE ix.article_id=articles.id AND ix.database_name='Scopus')) AS scopus_records,
+                  COUNT(*) FILTER (WHERE EXISTS (SELECT 1 FROM article_indexing ix
+                    WHERE ix.article_id=articles.id AND ix.database_name='Web of Science')) AS wos_records
                 FROM articles
             """)
             return cur.fetchone()
 
 
-discover_tab, audit_tab, admin_tab = st.tabs(
-    ["🔎 Discover articles", "✔ Catalogue validation", "⚙ Administration"]
-)
+def render_header():
+    st.markdown("""
+      <div class="au-header">
+        <div class="au-brand">📚 AUORR</div>
+        <div class="au-sub">Alliance University Open Research Discovery</div>
+        <div class="au-sub">Open-access research discovery · Verified indexing · Authorised full-text links</div>
+      </div>
+      <div class="au-rule"></div>
+    """, unsafe_allow_html=True)
 
-with discover_tab:
-    st.subheader("Search the open-access catalogue")
-    st.caption("Search across article titles, abstracts, DOIs, subjects, journals, publishers and author names. Leave the search box empty to browse all available records.")
 
-    with st.form("auorr_search_form"):
-        query = st.text_input(
-            "Search",
-            placeholder="e.g. artificial intelligence, climate change, 10.1016/...",
-        )
-        f1, f2, f3 = st.columns(3)
-        with f1:
-            indexing = st.multiselect(
-                "Indexing source",
-                ["Scopus", "Web of Science", "Both"],
-                help="Choose Both to show records verified in both databases.",
-            )
-            oa_type = st.multiselect(
-                "Open-access route",
-                ["Gold", "Hybrid", "Green", "Bronze", "Diamond"],
-            )
-        with f2:
-            year_from, year_to = st.slider(
-                "Publication year",
-                min_value=2000,
-                max_value=2026,
-                value=(2020, 2026),
-            )
-            document_types = st.multiselect(
-                "Document type",
-                ["Article", "Review", "Conference Paper", "Book Chapter"],
-            )
-        with f3:
-            author = st.text_input("Author name")
-            journal = st.text_input("Journal title")
-            publisher = st.text_input("Publisher")
-        subject = st.text_input("Subject / research area")
-        submitted = st.form_submit_button("Search catalogue", type="primary")
+def render_footer():
+    st.markdown("""
+      <div class="au-footer">
+        <b>Alliance University · Central Library</b><br>
+        AUORR – Alliance University Open Research Discovery<br>
+        Discover scholarly literature through verified indexing records and legally available open-access links.
+        AUORR stores bibliographic metadata only; article PDFs remain on their original publisher or repository platforms.
+      </div>
+    """, unsafe_allow_html=True)
 
-    if submitted:
-        try:
-            with st.spinner("Searching the AUORR catalogue…"):
-                results = search_articles(
-                    query=query,
-                    indexing=indexing,
-                    oa_type=oa_type,
-                    year_from=year_from,
-                    year_to=year_to,
-                    document_types=document_types,
-                    subject=subject,
-                    author=author,
-                    journal=journal,
-                    publisher=publisher,
-                )
-            st.session_state["auorr_search_results"] = results
-            st.session_state["auorr_search_query"] = query
-        except Exception as exc:
-            st.error(f"Search failed: {exc}")
-            st.info("Check the Neon database connection and confirm that the schema is available.")
 
-    if "auorr_search_results" in st.session_state:
-        results = st.session_state["auorr_search_results"]
-        st.divider()
-        st.subheader("Search results")
-        st.write(f"**{len(results)}** record(s) found (maximum 200 shown).")
-        if not results:
-            st.warning("No matching records found. Try broader keywords or remove some filters.")
-        for number, item in enumerate(results, start=1):
-            with st.container(border=True):
-                st.markdown(f"**{number}. {item.get('title') or 'Title unavailable'}**")
-                st.write(
-                    f"{item.get('authors') or 'Author details unavailable'}"
-                    f" · {item.get('publication_year') or 'Year unavailable'}"
-                )
-                st.caption(
-                    f"{item.get('journal') or 'Journal not supplied'}"
-                    f" · {item.get('publisher') or 'Publisher not supplied'}"
-                )
-                badges = []
-                if item.get("scopus_indexed"):
-                    badges.append("Scopus verified")
-                if item.get("wos_indexed"):
-                    badges.append("Web of Science verified")
-                if item.get("oa_status"):
-                    badges.append(f"Open access: {item['oa_status']}")
-                if badges:
-                    st.success(" | ".join(badges))
-                else:
-                    st.warning("Indexing or open-access evidence is incomplete.")
+def admin_login():
+    st.title("AUORR Administration")
+    st.caption("Restricted area for authorised library administrators.")
+    expected = st.secrets.get("AUORR_ADMIN_PASSWORD", "")
+    if not expected:
+        st.error("Admin access is not configured. Add AUORR_ADMIN_PASSWORD in Streamlit App settings → Secrets.")
+        return False
+    with st.form("admin_login_form"):
+        password = st.text_input("Administrator password", type="password")
+        login = st.form_submit_button("Sign in", type="primary")
+    if login:
+        if password and password == expected:
+            st.session_state["auorr_admin_authenticated"] = True
+            st.success("Administrator access granted.")
+        else:
+            st.error("Incorrect administrator password.")
+    return st.session_state.get("auorr_admin_authenticated", False)
 
-                doi = item.get("doi")
-                pdf_url = item.get("pdf_url")
-                landing_url = item.get("landing_page_url")
-                link_cols = st.columns(3)
-                if doi:
-                    doi_url = doi if doi.startswith("http") else f"https://doi.org/{doi}"
-                    link_cols[0].markdown(f"[🔗 DOI / Publisher page]({doi_url})")
-                if pdf_url and item.get("pdf_url_verified"):
-                    link_cols[1].markdown(f"[📄 Open verified PDF]({pdf_url})")
-                elif landing_url:
-                    link_cols[1].markdown(f"[🌐 Open OA full-text page]({landing_url})")
-                else:
-                    link_cols[1].caption("No verified full-text link")
-                with st.expander("View article metadata"):
-                    st.write("**Abstract**")
-                    st.write(item.get("abstract") or "Abstract not available.")
-                    st.write(f"**Document type:** {item.get('document_type') or 'Not supplied'}")
-                    st.write(f"**Subject:** {item.get('subject') or 'Not supplied'}")
-                    st.write(f"**OA licence:** {item.get('oa_license') or 'Not supplied'}")
-                    st.write(f"**DOI:** {doi or 'Not available'}")
-                    st.write(
-                        "**PDF link status:** "
-                        + ("Verified direct PDF URL" if item.get("pdf_url_verified") else "Not verified")
-                    )
-        st.caption("AUORR links to authorised publisher or repository sources. Article PDFs are not stored on AUORR.")
 
-with audit_tab:
-    st.subheader("Catalogue overview")
-    if st.button("Refresh catalogue summary", key="refresh_catalogue_summary"):
-        try:
-            st.session_state["auorr_stats"] = get_catalogue_stats()
-        except Exception as exc:
-            st.error(f"Could not read catalogue statistics: {exc}")
-
-    if "auorr_stats" in st.session_state:
-        stats = st.session_state["auorr_stats"]
-        m1, m2, m3, m4, m5 = st.columns(5)
-        m1.metric("Total articles", stats["total"])
-        m2.metric("OA records", stats["oa_records"])
-        m3.metric("Scopus", stats["scopus_records"])
-        m4.metric("Web of Science", stats["wos_records"])
-        m5.metric("Verified PDFs", stats["verified_pdfs"])
-    else:
-        st.info("Select **Refresh catalogue summary** to load the latest counts.")
-
-    st.divider()
-    st.subheader("Article-level validation")
-    audit_term = st.text_input(
-        "Filter by title or DOI",
-        key="article_audit_term",
-        placeholder="Leave blank to list all records",
-    )
-    if st.button("Load validation records", key="load_article_audit"):
-        try:
-            with get_connection() as conn:
-                with conn.cursor() as cur:
-                    cur.execute("""
-                        SELECT a.id, a.title, a.doi, a.publication_year, a.journal,
-                               a.oa_status, a.oa_license, a.landing_page_url,
-                               a.pdf_url, a.pdf_url_verified,
-                               COALESCE((
-                                   SELECT string_agg(DISTINCT ix.database_name, ', ' ORDER BY ix.database_name)
-                                   FROM article_indexing ix WHERE ix.article_id=a.id
-                               ), '') AS indexing_sources,
-                               COALESCE((
-                                   SELECT string_agg(DISTINCT au.display_name, ', ' ORDER BY au.display_name)
-                                   FROM article_authors aa JOIN authors au ON au.id=aa.author_id
-                                   WHERE aa.article_id=a.id
-                               ), '') AS authors,
-                               (SELECT COUNT(*) FROM article_indexing ix WHERE ix.article_id=a.id) AS indexing_rows,
-                               (SELECT COUNT(*) FROM oa_locations ol WHERE ol.article_id=a.id) AS oa_location_rows
-                        FROM articles a
-                        WHERE (%s = '' OR a.title ILIKE %s OR COALESCE(a.doi,'') ILIKE %s)
-                        ORDER BY a.publication_year DESC NULLS LAST, a.title
-                        LIMIT 200
-                    """, (audit_term.strip(), f"%{audit_term.strip()}%", f"%{audit_term.strip()}%"))
-                    rows = cur.fetchall()
-                    cur.execute("""
-                        SELECT COUNT(*) AS duplicate_doi_groups FROM (
-                            SELECT lower(trim(doi)) AS normalized_doi
-                            FROM articles WHERE doi IS NOT NULL AND trim(doi) <> ''
-                            GROUP BY lower(trim(doi)) HAVING COUNT(*) > 1
-                        ) d
-                    """)
-                    duplicate_dois = cur.fetchone()["duplicate_doi_groups"]
-                    cur.execute("""
-                        SELECT database_name, COUNT(DISTINCT article_id) AS articles,
-                               COUNT(*) AS evidence_rows
-                        FROM article_indexing GROUP BY database_name ORDER BY database_name
-                    """)
-                    source_counts = cur.fetchall()
-            st.session_state["auorr_article_audit"] = rows
-            st.session_state["auorr_duplicate_dois"] = duplicate_dois
-            st.session_state["auorr_source_counts"] = source_counts
-        except Exception as exc:
-            st.error(f"Validation report failed: {exc}")
-
-    if "auorr_article_audit" in st.session_state:
-        st.metric("Records displayed", len(st.session_state["auorr_article_audit"]))
-        st.metric("Duplicate normalised DOI groups", st.session_state.get("auorr_duplicate_dois", "Not checked"))
-        st.write("**Indexing evidence summary**")
-        st.dataframe(st.session_state.get("auorr_source_counts", []), use_container_width=True)
-        for article in st.session_state["auorr_article_audit"]:
-            with st.container(border=True):
-                st.markdown(f"**{article['title']}**")
-                st.caption(f"DOI: {article.get('doi') or 'Missing'} · Year: {article.get('publication_year') or 'Unknown'}")
-                st.write(f"Authors: {article.get('authors') or 'Not supplied'}")
-                st.write(f"Journal: {article.get('journal') or 'Not supplied'}")
-                st.write(f"Indexing evidence: {article.get('indexing_sources') or 'No indexing row'}")
-                st.write(f"OA status: {article.get('oa_status') or 'Not recorded'} · Licence: {article.get('oa_license') or 'Not supplied'}")
-                st.caption(f"Indexing rows: {article.get('indexing_rows')} · OA locations: {article.get('oa_location_rows')}")
-                if article.get("landing_page_url"):
-                    st.markdown(f"[Open OA landing page]({article['landing_page_url']})")
-                if article.get("pdf_url") and article.get("pdf_url_verified"):
-                    st.markdown(f"[📄 Open verified PDF]({article['pdf_url']})")
-                elif article.get("pdf_url"):
-                    st.caption("PDF URL recorded but not verified as a direct PDF.")
-                else:
-                    st.caption("No direct PDF URL recorded.")
-
-with admin_tab:
-    st.subheader("Administration and system checks")
-    with st.expander("Neon database connection", expanded=False):
-        if st.button("Test database connection", key="test_neon"):
+def render_admin():
+    st.title("Administration dashboard")
+    st.caption("Private management interface · authorised personnel only")
+    if st.button("Sign out", key="admin_signout"):
+        st.session_state["auorr_admin_authenticated"] = False
+        st.rerun()
+    tabs = st.tabs(["Dashboard & validation", "Database", "API checks", "Indexing pilot"])
+    with tabs[0]:
+        if st.button("Refresh catalogue statistics"):
             try:
-                status = test_connection()
-                schema = get_schema_status()
-                st.success("Neon PostgreSQL connection successful.")
-                st.write({
-                    "database": status["database_name"],
-                    "database_user": status["database_user"],
-                    "server_time": str(status["server_time"]),
-                })
-                if schema["missing"]:
-                    st.error("Missing tables: " + ", ".join(schema["missing"]))
-                else:
-                    st.success("All six required AUORR tables are present.")
+                st.session_state["admin_stats"] = get_catalogue_stats()
             except Exception as exc:
-                st.error(f"Database test failed: {exc}")
-
-    with st.expander("API connectivity checks", expanded=False):
-        st.caption("These checks request a small metadata sample. They do not import records or download PDFs.")
-        c1, c2, c3 = st.columns(3)
-        if c1.button("Test Scopus API"):
+                st.error(f"Could not load statistics: {exc}")
+        if "admin_stats" in st.session_state:
+            s = st.session_state["admin_stats"]
+            cols = st.columns(5)
+            for col, label, key in zip(cols, ["Articles","OA records","Scopus","Web of Science","Verified PDFs"],
+                                       ["total","oa_records","scopus_records","wos_records","verified_pdfs"]):
+                col.metric(label, s[key])
+        if st.button("Run read-only article validation"):
             try:
-                st.success("Scopus API connection successful.")
-                st.json(test_scopus())
+                with get_connection() as conn:
+                    with conn.cursor() as cur:
+                        cur.execute("""
+                          SELECT a.title,a.doi,a.publication_year,a.journal,a.oa_status,a.oa_license,
+                            a.pdf_url,a.pdf_url_verified,
+                            COALESCE((SELECT string_agg(DISTINCT ix.database_name, ', ')
+                              FROM article_indexing ix WHERE ix.article_id=a.id),'') AS sources,
+                            COALESCE((SELECT string_agg(DISTINCT au.display_name, ', ')
+                              FROM article_authors aa JOIN authors au ON au.id=aa.author_id
+                              WHERE aa.article_id=a.id),'') AS authors
+                          FROM articles a ORDER BY a.publication_year DESC NULLS LAST,a.title LIMIT 500
+                        """)
+                        st.session_state["admin_validation_rows"] = cur.fetchall()
+                        cur.execute("""SELECT database_name,COUNT(DISTINCT article_id) AS articles,COUNT(*) AS evidence_rows
+                                       FROM article_indexing GROUP BY database_name ORDER BY database_name""")
+                        st.session_state["admin_source_counts"] = cur.fetchall()
+                st.success("Read-only validation completed.")
             except Exception as exc:
-                st.error(str(exc))
-        if c2.button("Test Web of Science API"):
+                st.error(f"Validation failed: {exc}")
+        if "admin_validation_rows" in st.session_state:
+            st.write("Indexing evidence summary")
+            st.dataframe(st.session_state.get("admin_source_counts", []), use_container_width=True)
+            st.dataframe(st.session_state["admin_validation_rows"], use_container_width=True)
+    with tabs[1]:
+        if st.button("Test Neon database"):
             try:
-                st.success("Web of Science API connection successful.")
-                st.json(test_wos())
+                status, schema = test_connection(), get_schema_status()
+                st.success("Neon connection successful.")
+                st.json({"database":status["database_name"],"server_time":str(status["server_time"]),
+                         "existing_tables":schema["existing"],"missing_tables":schema["missing"]})
             except Exception as exc:
-                st.error(str(exc))
+                st.error(f"Database check failed: {exc}")
+    with tabs[2]:
+        c1,c2,c3 = st.columns(3)
+        if c1.button("Test Scopus"):
+            try: st.json(test_scopus())
+            except Exception as exc: st.error(str(exc))
+        if c2.button("Test Web of Science"):
+            try: st.json(test_wos())
+            except Exception as exc: st.error(str(exc))
         if c3.button("Test Unpaywall"):
-            try:
-                st.success("Unpaywall API connection successful.")
-                st.json(test_unpaywall())
-            except Exception as exc:
-                st.error(str(exc))
-
-    with st.expander("2025 indexing pilot – maximum 25 records per database", expanded=False):
-        st.warning(
-            "This is a limited pilot. It searches both indexes, checks DOI records with Unpaywall, "
-            "and saves metadata for records with an OA location. It does not download or host PDFs."
-        )
-        confirm_pilot = st.checkbox(
-            "I understand this will write eligible 2025 article metadata into Neon.",
-            key="confirm_2025_pilot",
-        )
-        if st.button("Run 2025 pilot (up to 25 per database)", disabled=not confirm_pilot):
+            try: st.json(test_unpaywall())
+            except Exception as exc: st.error(str(exc))
+    with tabs[3]:
+        st.warning("Pilot operation writes eligible article metadata to Neon. It does not download or store PDF files.")
+        year = st.number_input("Publication year", min_value=2000, max_value=2026, value=2025)
+        limit = st.number_input("Maximum records per database", min_value=1, max_value=25, value=25)
+        confirm = st.checkbox("I authorise this metadata indexing operation.")
+        if st.button("Run indexing pilot", disabled=not confirm):
             try:
                 from services.ingest import run_pilot
-                with st.spinner("Searching indexes and checking OA locations…"):
-                    pilot_result = run_pilot(year=2025, limit=25)
-                st.session_state["auorr_pilot_result"] = pilot_result
+                with st.spinner("Checking Scopus, Web of Science and OA locations..."):
+                    st.json(run_pilot(year=int(year), limit=int(limit)))
             except Exception as exc:
-                st.error(f"Pilot could not start: {exc}")
-        if "auorr_pilot_result" in st.session_state:
-            st.json(st.session_state["auorr_pilot_result"])
+                st.error(f"Indexing pilot failed: {exc}")
 
-st.divider()
-st.caption(
-    "Alliance University · AUORR | Indexing labels are based on authorised Scopus / Web of Science records. "
-    "Unpaywall identifies OA locations but does not independently establish database indexing."
-)
+
+# A separate route keeps administration out of the public discovery interface.
+is_admin_route = st.query_params.get("view", "") == "admin"
+render_header()
+if is_admin_route:
+    if st.session_state.get("auorr_admin_authenticated"):
+        render_admin()
+    elif admin_login():
+        st.rerun()
+    render_footer()
+    st.stop()
+
+st.markdown("<h2 style='text-align:center;color:#78172b;margin-bottom:4px'>Discover Research</h2>", unsafe_allow_html=True)
+st.markdown("<p style='text-align:center;color:#687080'>Search open-access scholarly literature indexed in Scopus and/or Web of Science.</p>", unsafe_allow_html=True)
+
+with st.form("public_discovery_form"):
+    qcol, bcol = st.columns([5,1])
+    with qcol:
+        query = st.text_input("Search articles", placeholder="Enter title, keyword, author, DOI or journal...")
+    with bcol:
+        st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+        submitted = st.form_submit_button("Search", type="primary", use_container_width=True)
+    with st.expander("Advanced search", expanded=False):
+        ac1, ac2 = st.columns(2)
+        with ac1:
+            adv_author = st.text_input("Author name")
+            adv_subject = st.text_input("Subject / research area")
+            adv_journal = st.text_input("Journal title")
+        with ac2:
+            adv_publisher = st.text_input("Publisher")
+            adv_doi = st.text_input("DOI (exact or partial)")
+            adv_document_types = st.multiselect("Document type", ["Article","Review","Conference Paper","Book Chapter"])
+        adv_year = st.slider("Publication year", 2000, 2026, (2020,2026))
+
+if submitted:
+    try:
+        with st.spinner("Searching the AUORR catalogue..."):
+            search_term = query.strip() or adv_doi.strip()
+            records = search_articles(query=search_term, author=adv_author, subject=adv_subject,
+                journal=adv_journal, publisher=adv_publisher, document_types=adv_document_types,
+                year_from=adv_year[0], year_to=adv_year[1])
+        st.session_state["public_search_records"] = records
+        st.session_state["public_search_query"] = query
+        st.session_state["public_search_filters"] = {
+            "author":adv_author,"subject":adv_subject,"journal":adv_journal,
+            "publisher":adv_publisher,"doi":adv_doi,"document_types":adv_document_types,
+            "year":adv_year
+        }
+    except Exception as exc:
+        st.error(f"Search failed: {exc}")
+        st.info("Please check the database connection or contact the library administrator.")
+
+if "public_search_records" in st.session_state:
+    all_records = st.session_state["public_search_records"]
+    st.divider()
+    st.subheader("Search results")
+    st.caption(f"Search: {st.session_state.get('public_search_query') or 'All available records'}")
+    st.write(f"**{len(all_records)}** record(s) retrieved. Use the result filters below to refine your results.")
+    with st.expander("Filter search results", expanded=True):
+        fc1,fc2,fc3,fc4 = st.columns(4)
+        with fc1:
+            index_filter = st.multiselect("Indexing database",["Scopus","Web of Science","Both"],key="result_index_filter")
+        with fc2:
+            oa_filter = st.multiselect("Open-access route",["Gold","Hybrid","Green","Bronze","Diamond"],key="result_oa_filter")
+        with fc3:
+            years = sorted({r["publication_year"] for r in all_records if r.get("publication_year")}, reverse=True)
+            year_filter = st.multiselect("Publication year",years,key="result_year_filter")
+        with fc4:
+            types = sorted({r["document_type"] for r in all_records if r.get("document_type")})
+            type_filter = st.multiselect("Document type",types,key="result_type_filter")
+    filtered = []
+    for item in all_records:
+        if index_filter:
+            if "Both" in index_filter:
+                if not (item["scopus_indexed"] and item["wos_indexed"]): continue
+            elif not (("Scopus" in index_filter and item["scopus_indexed"]) or
+                      ("Web of Science" in index_filter and item["wos_indexed"])): continue
+        if oa_filter and (item.get("oa_status") or "").lower() not in [x.lower() for x in oa_filter]: continue
+        if year_filter and item.get("publication_year") not in year_filter: continue
+        if type_filter and item.get("document_type") not in type_filter: continue
+        filtered.append(item)
+    st.write(f"**{len(filtered)}** record(s) after filters.")
+    if not filtered:
+        st.warning("No results match the selected filters. Clear one or more filters.")
+    for n,item in enumerate(filtered,1):
+        with st.container(border=True):
+            st.markdown(f"<div class='result-title'>{n}. {item.get('title') or 'Title unavailable'}</div>",unsafe_allow_html=True)
+            st.write(f"{item.get('authors') or 'Author details unavailable'} · {item.get('publication_year') or 'Year unavailable'}")
+            st.caption(f"{item.get('journal') or 'Journal not supplied'} · {item.get('publisher') or 'Publisher not supplied'}")
+            badges=[]
+            if item.get("scopus_indexed"): badges.append("Scopus indexed")
+            if item.get("wos_indexed"): badges.append("Web of Science indexed")
+            if item.get("oa_status"): badges.append(f"OA: {item['oa_status']}")
+            if badges: st.success(" · ".join(badges))
+            links=st.columns(3)
+            doi=item.get("doi")
+            if doi:
+                doi_url=doi if doi.startswith("http") else f"https://doi.org/{doi}"
+                links[0].markdown(f"[DOI / Publisher page]({doi_url})")
+            if item.get("pdf_url") and item.get("pdf_url_verified"):
+                links[1].markdown(f"[📄 Open verified PDF]({item['pdf_url']})")
+            elif item.get("landing_page_url"):
+                links[1].markdown(f"[Open OA full-text page]({item['landing_page_url']})")
+            else:
+                links[1].caption("No verified PDF link")
+            with st.expander("Article details"):
+                st.write("**Abstract**")
+                st.write(item.get("abstract") or "Abstract not available.")
+                st.write(f"**Document type:** {item.get('document_type') or 'Not supplied'}")
+                st.write(f"**Subject:** {item.get('subject') or 'Not supplied'}")
+                st.write(f"**OA licence:** {item.get('oa_license') or 'Not supplied'}")
+                st.write(f"**DOI:** {doi or 'Not available'}")
+    if not filtered:
+        st.caption("Try clearing the result filters or changing the search terms.")
+
+render_footer()
+st.markdown("<div style='text-align:center;font-size:12px;color:#7b8190;margin-top:8px'><a href='?view=admin'>Administrator sign-in</a></div>",unsafe_allow_html=True)
