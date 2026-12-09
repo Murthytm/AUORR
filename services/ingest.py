@@ -195,11 +195,17 @@ def _save_record(record, oa):
             for position, name in enumerate(record.get("authors") or [], start=1):
                 if not name or not str(name).strip():
                     continue
-                cur.execute(
-                    "INSERT INTO authors(display_name) VALUES (%s) RETURNING id",
-                    (str(name).strip(),),
-                )
-                author_id = cur.fetchone()["id"]
+                clean_name = str(name).strip()
+                cur.execute("SELECT id FROM authors WHERE lower(display_name)=lower(%s) LIMIT 1", (clean_name,))
+                author_row = cur.fetchone()
+                if author_row:
+                    author_id = author_row["id"]
+                else:
+                    cur.execute(
+                        "INSERT INTO authors(display_name) VALUES (%s) RETURNING id",
+                        (clean_name,),
+                    )
+                    author_id = cur.fetchone()["id"]
                 cur.execute(
                     """
                     INSERT INTO article_authors(article_id,author_id,author_position)
