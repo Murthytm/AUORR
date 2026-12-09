@@ -81,7 +81,10 @@ div[data-testid="stVerticalBlock"]>div[data-testid="stElementContainer"]:has(.au
 .au-portal{display:flex;flex-direction:column;text-shadow:0 2px 10px rgba(0,0,0,.45);}
 .au-portal b{font:700 30px/1.15 'Jost',sans-serif;letter-spacing:.2px;}
 .au-portal span{font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.92;margin-top:6px;font-weight:500;}
-@media(max-width:700px){.au-portal b{font-size:20px}.au-crest{width:64px;height:64px}.au-navbar .au-wrap{padding-top:22px;padding-bottom:22px}}
+.au-login{margin-left:auto;flex:none;text-decoration:none!important;color:#fff!important;font-size:13px;font-weight:600;letter-spacing:1px;text-transform:uppercase;
+  padding:10px 20px;border-radius:999px;border:1.5px solid rgba(255,255,255,.7);background:rgba(255,255,255,.12);backdrop-filter:blur(4px);transition:all .15s;}
+.au-login:hover{background:var(--au-gold);border-color:var(--au-gold);color:var(--au-darker)!important;}
+@media(max-width:700px){.au-login{padding:8px 14px;font-size:11px}.au-portal b{font-size:20px}.au-crest{width:64px;height:64px}.au-navbar .au-wrap{padding-top:22px;padding-bottom:22px}}
 
 /* ── Hero ── */
 .au-hero{position:relative;color:#fff;padding:78px 0 128px;overflow:hidden;
@@ -303,6 +306,7 @@ def render_header():
         {crest}
         <div class="au-portal"><b>Open Access Scholar Research Publications</b>
           <span>Alliance University · Central Library</span></div>
+        <a class="au-login" href="?view=admin" target="_self">Admin login</a>
       </div></div>
     """, unsafe_allow_html=True)
 
