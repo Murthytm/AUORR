@@ -30,6 +30,27 @@ with st.expander("System status – Neon database", expanded=False):
         except Exception as exc:
             st.error(f"Database test failed: {exc}")
             st.info("Check DATABASE_URL in Streamlit Secrets and confirm schema.sql was executed in the production branch.")
+with st.expander("2025 indexing pilot – maximum 25 records per database", expanded=True):
+    st.warning(
+        "This pilot searches Scopus and Web of Science, checks each DOI with Unpaywall, "
+        "and stores metadata only for records with an OA location. It never downloads or hosts PDFs."
+    )
+    confirm_pilot = st.checkbox(
+        "I understand this will write eligible 2025 article metadata into the Neon database.",
+        key="confirm_2025_pilot",
+    )
+    if st.button("Run 2025 pilot (up to 25 per database)", type="primary", disabled=not confirm_pilot):
+        try:
+            from services.ingest import run_pilot
+            with st.spinner("Searching both indexes and checking OA locations…"):
+                pilot_result = run_pilot(year=2025, limit=25)
+            st.session_state["auorr_pilot_result"] = pilot_result
+        except Exception as exc:
+            st.error(f"Pilot could not start: {exc}")
+    if "auorr_pilot_result" in st.session_state:
+        st.subheader("Latest pilot results")
+        st.json(st.session_state["auorr_pilot_result"])
+
 with st.expander("API connectivity checks", expanded=True):
     st.caption("These checks request a single metadata sample. They do not import records or download PDFs.")
     c1, c2, c3 = st.columns(3)
