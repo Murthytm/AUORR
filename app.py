@@ -49,10 +49,20 @@ def search_articles(query="", indexing=None, oa_type=None, year_from=None, year_
             a.title ILIKE %s OR COALESCE(a.abstract,'') ILIKE %s
             OR COALESCE(a.doi,'') ILIKE %s OR COALESCE(a.subject,'') ILIKE %s
             OR COALESCE(a.journal,'') ILIKE %s OR COALESCE(a.publisher,'') ILIKE %s
+            OR COALESCE(a.document_type,'') ILIKE %s OR COALESCE(a.oa_status,'') ILIKE %s
+            OR COALESCE(a.oa_license,'') ILIKE %s OR COALESCE(a.landing_page_url,'') ILIKE %s
+            OR COALESCE(a.pdf_url,'') ILIKE %s
             OR EXISTS (SELECT 1 FROM article_authors aa JOIN authors au ON au.id=aa.author_id
-                       WHERE aa.article_id=a.id AND au.display_name ILIKE %s)
+                       WHERE aa.article_id=a.id AND (au.display_name ILIKE %s OR COALESCE(au.orcid,'') ILIKE %s))
+            OR EXISTS (SELECT 1 FROM article_indexing ix WHERE ix.article_id=a.id
+                       AND (ix.database_name ILIKE %s OR COALESCE(ix.source_record_id,'') ILIKE %s
+                            OR ix.verification_source ILIKE %s))
+            OR EXISTS (SELECT 1 FROM oa_locations ol WHERE ol.article_id=a.id
+                       AND (COALESCE(ol.host_type,'') ILIKE %s OR COALESCE(ol.version,'') ILIKE %s
+                            OR COALESCE(ol.license,'') ILIKE %s OR ol.url ILIKE %s
+                            OR COALESCE(ol.evidence_source,'') ILIKE %s))
         )""")
-        params.extend([term] * 7)
+        params.extend([term] * 19)
     for value, column in [(subject,"subject"),(journal,"journal"),(publisher,"publisher")]:
         if value.strip():
             conditions.append(f"COALESCE(a.{column},'') ILIKE %s")
@@ -80,6 +90,21 @@ def search_articles(query="", indexing=None, oa_type=None, year_from=None, year_
           COALESCE((SELECT string_agg(au.display_name, ', ' ORDER BY aa.author_position)
                     FROM article_authors aa JOIN authors au ON au.id=aa.author_id
                     WHERE aa.article_id=a.id),'') AS authors,
+          COALESCE((SELECT string_agg(DISTINCT au.orcid, ', ')
+                    FROM article_authors aa JOIN authors au ON au.id=aa.author_id
+                    WHERE aa.article_id=a.id AND au.orcid IS NOT NULL),'') AS author_orcids,
+          COALESCE((SELECT string_agg(DISTINCT ix.database_name, ', ')
+                    FROM article_indexing ix WHERE ix.article_id=a.id),'') AS indexing_sources,
+          COALESCE((SELECT string_agg(DISTINCT ix.verification_source, ', ')
+                    FROM article_indexing ix WHERE ix.article_id=a.id),'') AS indexing_evidence,
+          COALESCE((SELECT string_agg(DISTINCT ix.source_record_id, ', ')
+                    FROM article_indexing ix WHERE ix.article_id=a.id AND ix.source_record_id IS NOT NULL),'') AS source_record_ids,
+          COALESCE((SELECT string_agg(DISTINCT ol.host_type, ', ')
+                    FROM oa_locations ol WHERE ol.article_id=a.id AND ol.host_type IS NOT NULL),'') AS oa_hosts,
+          COALESCE((SELECT string_agg(DISTINCT ol.version, ', ')
+                    FROM oa_locations ol WHERE ol.article_id=a.id AND ol.version IS NOT NULL),'') AS oa_versions,
+          COALESCE((SELECT string_agg(DISTINCT ol.license, ', ')
+                    FROM oa_locations ol WHERE ol.article_id=a.id AND ol.license IS NOT NULL),'') AS location_licenses,
           EXISTS(SELECT 1 FROM article_indexing ix WHERE ix.article_id=a.id AND ix.database_name='Scopus') AS scopus_indexed,
           EXISTS(SELECT 1 FROM article_indexing ix WHERE ix.article_id=a.id AND ix.database_name='Web of Science') AS wos_indexed
         FROM articles a WHERE {" AND ".join(conditions)}
@@ -264,19 +289,25 @@ if view == "results":
     with left:
         st.markdown("### Refine results")
         st.caption("Select filters to narrow the retrieved records.")
+        def facet_values(field):
+            return sorted({str(row.get(field)).strip() for row in all_records
+                           if row.get(field) is not None and str(row.get(field)).strip()}, key=str.casefold)
         index_filter = st.multiselect("Indexing database", ["Scopus", "Web of Science", "Both"], key="result_index_filter")
-        oa_values = sorted({str(x.get("oa_status")).title() for x in all_records if x.get("oa_status")})
-        oa_filter = st.multiselect("Open-access route", oa_values, key="result_oa_filter")
-        year_values = sorted({x.get("publication_year") for x in all_records if x.get("publication_year")}, reverse=True)
-        year_filter = st.multiselect("Publication year", year_values, key="result_year_filter")
-        type_values = sorted({x.get("document_type") for x in all_records if x.get("document_type")})
-        type_filter = st.multiselect("Document type", type_values, key="result_type_filter")
-        author_filter = st.text_input("Author contains", key="result_author_filter")
-        journal_filter = st.text_input("Journal contains", key="result_journal_filter")
-        publisher_filter = st.text_input("Publisher contains", key="result_publisher_filter")
+        oa_filter = st.multiselect("Open-access status", facet_values("oa_status"), key="result_oa_filter")
+        license_filter = st.multiselect("OA licence", facet_values("oa_license") + [x for x in facet_values("location_licenses") if x not in facet_values("oa_license")], key="result_license_filter")
+        year_filter = st.multiselect("Publication year", sorted({r["publication_year"] for r in all_records if r.get("publication_year")}, reverse=True), key="result_year_filter")
+        type_filter = st.multiselect("Document type", facet_values("document_type"), key="result_type_filter")
+        subject_filter = st.multiselect("Subject", facet_values("subject"), key="result_subject_filter")
+        journal_filter = st.multiselect("Journal", facet_values("journal"), key="result_journal_filter")
+        publisher_filter = st.multiselect("Publisher", facet_values("publisher"), key="result_publisher_filter")
+        author_filter = st.text_input("Author name contains", key="result_author_filter")
+        host_filter = st.multiselect("Open-access host", facet_values("oa_hosts"), key="result_host_filter")
+        version_filter = st.multiselect("Open-access version", facet_values("oa_versions"), key="result_version_filter")
+        pdf_filter = st.selectbox("PDF availability", ["All records", "Verified PDF available", "No verified PDF"], key="result_pdf_filter")
         if st.button("Clear filters", key="clear_result_filters"):
-            for key in ["result_index_filter","result_oa_filter","result_year_filter","result_type_filter",
-                        "result_author_filter","result_journal_filter","result_publisher_filter"]:
+            for key in ["result_index_filter","result_oa_filter","result_license_filter","result_year_filter","result_type_filter",
+                        "result_subject_filter","result_author_filter","result_journal_filter","result_publisher_filter",
+                        "result_host_filter","result_version_filter","result_pdf_filter"]:
                 st.session_state.pop(key, None)
             st.rerun()
 
@@ -289,17 +320,31 @@ if view == "results":
             elif not (("Scopus" in index_filter and item.get("scopus_indexed")) or
                       ("Web of Science" in index_filter and item.get("wos_indexed"))):
                 continue
-        if oa_filter and str(item.get("oa_status") or "").title() not in oa_filter:
+        if oa_filter and str(item.get("oa_status") or "").strip() not in oa_filter:
+            continue
+        available_licenses = {x.strip() for x in (str(item.get("oa_license") or "") + "," + str(item.get("location_licenses") or "")).split(",") if x.strip()}
+        if license_filter and not available_licenses.intersection(license_filter):
             continue
         if year_filter and item.get("publication_year") not in year_filter:
             continue
         if type_filter and item.get("document_type") not in type_filter:
             continue
+        if subject_filter and item.get("subject") not in subject_filter:
+            continue
+        if journal_filter and item.get("journal") not in journal_filter:
+            continue
+        if publisher_filter and item.get("publisher") not in publisher_filter:
+            continue
         if author_filter and author_filter.lower() not in (item.get("authors") or "").lower():
             continue
-        if journal_filter and journal_filter.lower() not in (item.get("journal") or "").lower():
+        if host_filter and not {x.strip() for x in (item.get("oa_hosts") or "").split(",") if x.strip()}.intersection(host_filter):
             continue
-        if publisher_filter and publisher_filter.lower() not in (item.get("publisher") or "").lower():
+        if version_filter and not {x.strip() for x in (item.get("oa_versions") or "").split(",") if x.strip()}.intersection(version_filter):
+            continue
+        has_pdf = bool(item.get("pdf_url") and item.get("pdf_url_verified"))
+        if pdf_filter == "Verified PDF available" and not has_pdf:
+            continue
+        if pdf_filter == "No verified PDF" and has_pdf:
             continue
         filtered.append(item)
 
@@ -341,6 +386,15 @@ if view == "results":
                     st.write(f"**Document type:** {item.get('document_type') or 'Not supplied'}")
                     st.write(f"**Subject:** {item.get('subject') or 'Not supplied'}")
                     st.write(f"**OA licence:** {item.get('oa_license') or 'Not supplied'}")
+                    st.write(f"**OA location licence(s):** {item.get('location_licenses') or 'Not supplied'}")
+                    st.write(f"**OA host(s):** {item.get('oa_hosts') or 'Not supplied'}")
+                    st.write(f"**OA version(s):** {item.get('oa_versions') or 'Not supplied'}")
+                    st.write(f"**Author ORCID(s):** {item.get('author_orcids') or 'Not supplied'}")
+                    st.write(f"**Indexing sources:** {item.get('indexing_sources') or 'Not supplied'}")
+                    st.write(f"**Index verification evidence:** {item.get('indexing_evidence') or 'Not supplied'}")
+                    st.write(f"**Source record ID(s):** {item.get('source_record_ids') or 'Not supplied'}")
+                    st.write(f"**Landing page:** {item.get('landing_page_url') or 'Not supplied'}")
+                    st.write(f"**PDF URL verified:** {'Yes' if item.get('pdf_url') and item.get('pdf_url_verified') else 'No'}")
                     st.write(f"**DOI:** {doi or 'Not available'}")
     render_footer()
     st.stop()
