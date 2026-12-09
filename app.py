@@ -1,8 +1,22 @@
 import streamlit as st
+import base64
+from pathlib import Path
 from database import get_connection, test_connection, get_schema_status
 from services.api_clients import test_scopus, test_wos, test_unpaywall
 
 st.set_page_config(page_title="AUORR | Alliance University", page_icon="📚", layout="wide")
+
+# Branding images are stored in the repository under /assets.
+ASSET_DIR = Path(__file__).parent / "assets"
+def asset_data_uri(filename, mime):
+    path = ASSET_DIR / filename
+    if not path.exists():
+        return ""
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+AU_LOGO_URI = asset_data_uri("alliance-university-naac-logo.png", "image/png")
+AU_BACKGROUND_URI = asset_data_uri("alliance-campus-background.jpg", "image/jpeg")
+
 
 st.markdown("""
 <style>
@@ -11,9 +25,9 @@ st.markdown("""
 #MainMenu,footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
 div[data-testid="stAppViewContainer"] {
- background:
- linear-gradient(90deg,rgba(255,255,255,.94),rgba(255,255,255,.86) 48%,rgba(255,255,255,.76)),
- url("https://aulibrary.alliance.edu.in/web/sites/default/files/2026-03/NLW%20Workshop.jpeg") center center/cover fixed;
+ background-color:#f5f6f8;
+ background-image:linear-gradient(90deg,rgba(255,255,255,.91),rgba(255,255,255,.84) 52%,rgba(255,255,255,.76)),url("${AU_BACKGROUND_URI}");
+ background-position:center center;background-size:cover;background-attachment:fixed;
 }
 div[data-testid="stMain"] {background:transparent;}
 .au-topline {height:6px;background:var(--au-gold);margin:0 -3.2vw;}
@@ -24,7 +38,7 @@ div[data-testid="stMain"] {background:transparent;}
 .au-sub {font-size:13px;opacity:.92;margin-top:6px;letter-spacing:.2px;}
 .au-headerline {height:1px;background:rgba(255,255,255,.24);margin:16px 0 11px;}
 .au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.95;}
-.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.52),rgba(255,255,255,.34)),url("https://aulibrary.alliance.edu.in/web/sites/default/files/2026-03/Saraswatipooja.jpeg") center 42%/cover;border-radius:18px;margin:10px auto 20px;max-width:1500px;}
+.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.80),rgba(255,255,255,.70)),url("${AU_BACKGROUND_URI}") center 42%/cover;border:1px solid rgba(255,255,255,.9);border-radius:18px;margin:10px auto 20px;max-width:1500px;box-shadow:0 12px 35px rgba(25,30,40,.12);}
 .au-hero h1 {font-size:clamp(34px,4vw,56px);color:var(--au-maroon);font-weight:800;margin:0 0 12px;text-shadow:0 1px 10px rgba(255,255,255,.55);}
 .au-hero p {font-size:clamp(15px,1.4vw,19px);color:#343b49;margin:0 auto;max-width:850px;font-weight:550;}
 .au-searchpanel {background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.9);border-radius:18px;padding:clamp(20px,3vw,38px);box-shadow:0 18px 50px rgba(31,25,25,.15);margin:10px auto 34px;max-width:1120px;}
@@ -142,10 +156,12 @@ def render_header():
       <div class="au-topline"></div>
       <div class="au-header">
         <div class="au-brandrow">
-          <div class="au-logo"><img src="https://aulibrary.alliance.edu.in/web/sites/default/files/aulogonaac.png" alt="Alliance University Central Library logo" style="width:48px;height:48px;object-fit:contain;background:#fff;border-radius:50%;padding:3px;"></div>
-          <div>
-            <div class="au-brand">AUORR</div>
-            <div class="au-sub">ALLIANCE UNIVERSITY OPEN RESEARCH DISCOVERY</div>
+          <div style="width:100%;background:#ffffff;border-radius:12px;padding:10px 18px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 12px rgba(0,0,0,.12);">
+            ${AU_LOGO_URI ? `<img src="${AU_LOGO_URI}" alt="Alliance University NAAC A+ logo" style="display:block;width:min(100%,1120px);max-height:145px;object-fit:contain;">` : `<div style="color:#74172b;font-size:26px;font-weight:800;">ALLIANCE UNIVERSITY · NAAC A+</div>`}
+          </div>
+          <div style="padding:12px 2px 0;">
+            <div class="au-brand">Open Access Scholar Research Publications</div>
+            <div class="au-sub">ALLIANCE UNIVERSITY · CENTRAL LIBRARY</div>
           </div>
         </div>
         <div class="au-headerline"></div>
