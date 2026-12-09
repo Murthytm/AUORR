@@ -23,7 +23,7 @@ def asset_data_uri(filename, mime):
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
 
 
-AU_LOGO_URI = asset_data_uri("alliance-university-naac-logo.png", "image/png")
+AU_LOGO_URI = asset_data_uri("alliance-university-logo.png", "image/png")
 AU_BACKGROUND_URI = asset_data_uri("alliance-campus-background.jpg", "image/jpeg")
 
 
@@ -46,10 +46,10 @@ st.markdown("""
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600;700;800&display=swap');
 
 :root{
-  --au-maroon:#74172b; --au-deep:#4d0d1b; --au-darker:#33080f;
-  --au-gold:#c9a45c;   --au-gold-soft:#f3e9d2;
+  --au-maroon:#1d3a73; --au-deep:#142a57; --au-darker:#0b1a3b;
+  --au-gold:#d4a73f;   --au-gold-soft:#fbf1d6;
   --au-ink:#1d2433;    --au-body:#3b4455; --au-muted:#6b7487;
-  --au-line:#e8e3e4;   --au-bg:#f6f4f4;   --au-card:#ffffff;
+  --au-line:#e1e7f0;   --au-bg:#f3f6fb;   --au-card:#ffffff;
   --au-green:#17694a;  --au-green-bg:#e6f4ed;
   --au-blue:#1f4e8c;   --au-blue-bg:#e8f0fb;
   --au-radius:16px;
@@ -71,24 +71,19 @@ div[data-testid="stVerticalBlock"]>div[data-testid="stElementContainer"]:has(.au
 .au-page{max-width:1240px;margin:0 auto;padding:0 28px;}
 
 /* ── Top bar / header ── */
-.au-topline{height:5px;background:linear-gradient(90deg,var(--au-gold),#e3c88b,var(--au-gold));}
-.au-logobar{background:#fff;border-bottom:1px solid var(--au-line);padding:10px 0;}
-.au-logobar img{display:block;max-width:1050px;width:100%;max-height:104px;object-fit:contain;margin:0 auto;}
-.au-logo-fallback{color:var(--au-maroon);font:800 26px 'Playfair Display',serif;text-align:center;padding:14px 0;letter-spacing:.5px;}
-.au-navbar{background:linear-gradient(110deg,var(--au-darker),var(--au-deep) 45%,var(--au-maroon));color:#fff;box-shadow:0 6px 22px rgba(45,10,20,.22);}
-.au-navbar .au-wrap{display:flex;align-items:center;justify-content:space-between;gap:20px;padding-top:15px;padding-bottom:15px;flex-wrap:wrap;}
+.au-topline{height:5px;background:linear-gradient(90deg,var(--au-gold),#ecd08a,var(--au-gold));}
+.au-navbar{background:linear-gradient(110deg,var(--au-darker),var(--au-deep) 50%,var(--au-maroon));color:#fff;box-shadow:0 6px 22px rgba(11,26,59,.25);}
+.au-navbar .au-wrap{display:flex;align-items:center;gap:18px;padding-top:14px;padding-bottom:14px;}
+.au-crest{width:68px;height:68px;border-radius:50%;background:#fff;padding:3px;object-fit:contain;box-shadow:0 4px 14px rgba(0,0,0,.3);flex:none;}
 .au-portal{display:flex;flex-direction:column;}
-.au-portal b{font:700 20px 'Playfair Display',serif;letter-spacing:.2px;}
-.au-portal span{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;opacity:.8;margin-top:3px;}
-.au-nav{display:flex;gap:6px;flex-wrap:wrap;}
-.au-nav span{font-size:12px;font-weight:600;letter-spacing:1.1px;text-transform:uppercase;padding:8px 14px;border-radius:999px;color:rgba(255,255,255,.88);}
-.au-nav span.on{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 -2px 0 var(--au-gold);}
+.au-portal b{font:700 22px 'Playfair Display',serif;letter-spacing:.2px;}
+.au-portal span{font-size:11px;letter-spacing:1.6px;text-transform:uppercase;opacity:.8;margin-top:4px;}
 
 /* ── Hero ── */
 .au-hero{position:relative;color:#fff;padding:78px 0 128px;overflow:hidden;
   background:linear-gradient(115deg,var(--au-darker) 0%,var(--au-deep) 50%,var(--au-maroon) 100%);}
 .au-hero::after{content:"";position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(circle at 85% 20%,rgba(201,164,92,.22),transparent 46%);}
+  background:radial-gradient(circle at 85% 20%,rgba(212,167,63,.22),transparent 46%);}
 .au-hero .au-wrap{position:relative;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:40px;}
 .au-hero-copy{flex:1;min-width:0;max-width:780px;}
 .au-eyebrow{display:inline-flex;align-items:center;gap:9px;font-size:12px;font-weight:600;letter-spacing:1.8px;text-transform:uppercase;color:var(--au-gold);margin-bottom:18px;}
@@ -96,7 +91,6 @@ div[data-testid="stVerticalBlock"]>div[data-testid="stElementContainer"]:has(.au
 .au-hero h1{font-size:clamp(38px,4.6vw,66px);line-height:1.06;color:#fff!important;margin:0 0 20px;font-weight:800;}
 .au-hero h1 em{font-style:normal;color:var(--au-gold);}
 .au-hero p{font-size:clamp(16px,1.35vw,19px);line-height:1.7;color:rgba(255,255,255,.88);margin:0;max-width:660px;}
-.au-hero-art{width:min(30%,330px);max-height:300px;object-fit:contain;border-radius:22px;background:rgba(255,255,255,.96);padding:14px;box-shadow:0 22px 50px rgba(0,0,0,.35);}
 .au-stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:34px;}
 .au-stat{min-width:128px;padding:14px 20px;border-radius:14px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(4px);}
 .au-stat b{display:block;font:700 28px 'Playfair Display',serif;color:#fff;line-height:1.1;}
@@ -104,20 +98,20 @@ div[data-testid="stVerticalBlock"]>div[data-testid="stElementContainer"]:has(.au
 
 /* ── Search card (the Streamlit form) ── */
 div[data-testid="stForm"]{background:#fff;border:1px solid var(--au-line)!important;border-radius:20px;padding:26px 30px 22px!important;
-  box-shadow:0 24px 60px rgba(45,10,20,.16);max-width:1100px;margin:-82px auto 0;position:relative;z-index:6;}
+  box-shadow:0 24px 60px rgba(11,26,59,.16);max-width:1100px;margin:-82px auto 0;position:relative;z-index:6;}
 .au-search-head{max-width:1100px;margin:0 auto;}
-div[data-testid="stTextInput"] input{border-radius:11px;min-height:50px;background:#fff;border:1.5px solid #ddd6d8;font-size:15px;}
-div[data-testid="stTextInput"] input:focus{border-color:var(--au-maroon);box-shadow:0 0 0 3px rgba(116,23,43,.14);}
+div[data-testid="stTextInput"] input{border-radius:11px;min-height:50px;background:#fff;border:1.5px solid #d3dbe8;font-size:15px;}
+div[data-testid="stTextInput"] input:focus{border-color:var(--au-maroon);box-shadow:0 0 0 3px rgba(29,58,115,.14);}
 div[data-testid="stTextInput"] label p,div[data-testid="stSlider"] label p,div[data-testid="stMultiSelect"] label p{font-weight:600;color:var(--au-ink);font-size:13px;}
 .stButton>button[kind="primary"],button[kind="primary"],button[kind="primaryFormSubmit"]{
   background:linear-gradient(135deg,var(--au-maroon),var(--au-deep));border:0;color:#fff;border-radius:11px;font-weight:700;min-height:50px;
-  letter-spacing:.2px;box-shadow:0 8px 18px rgba(116,23,43,.28);transition:transform .15s,box-shadow .15s;}
-.stButton>button[kind="primary"]:hover,button[kind="primaryFormSubmit"]:hover{transform:translateY(-1px);box-shadow:0 12px 24px rgba(116,23,43,.36);color:#fff;}
-.stButton>button[kind="secondary"]{border-radius:10px;border:1.5px solid #d9cfd2;color:var(--au-maroon);font-weight:600;}
-.stButton>button[kind="secondary"]:hover{border-color:var(--au-maroon);color:var(--au-deep);background:#fbf3f5;}
+  letter-spacing:.2px;box-shadow:0 8px 18px rgba(29,58,115,.28);transition:transform .15s,box-shadow .15s;}
+.stButton>button[kind="primary"]:hover,button[kind="primaryFormSubmit"]:hover{transform:translateY(-1px);box-shadow:0 12px 24px rgba(29,58,115,.36);color:#fff;}
+.stButton>button[kind="secondary"]{border-radius:10px;border:1.5px solid #cdd6e6;color:var(--au-maroon);font-weight:600;}
+.stButton>button[kind="secondary"]:hover{border-color:var(--au-maroon);color:var(--au-deep);background:#eef3fb;}
 
 /* ── Sections ── */
-.au-trust{display:flex;justify-content:center;gap:34px;flex-wrap:wrap;margin:26px auto 6px;font-size:13px;font-weight:600;color:#5e3440;}
+.au-trust{display:flex;justify-content:center;gap:34px;flex-wrap:wrap;margin:26px auto 6px;font-size:13px;font-weight:600;color:#2c3e66;}
 .au-trust span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--au-gold);margin-right:9px;vertical-align:middle;}
 .au-section{max-width:1240px;margin:56px auto 0;padding:0 28px;}
 .au-section h2{font-size:34px;margin:0 0 6px;font-weight:700;}
@@ -146,13 +140,13 @@ div[data-testid="stVerticalBlockBorderWrapper"]{border-color:var(--au-line)!impo
 .pill.scopus{background:#fdf0e1;color:#9a4d00;}
 .pill.wos{background:var(--au-blue-bg);color:var(--au-blue);}
 .pill.oa{background:var(--au-green-bg);color:var(--au-green);}
-.pill.year{background:#f1eef0;color:#5d5560;}
+.pill.year{background:#eceff5;color:#4f5a70;}
 .au-actions{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:4px;}
 .au-btn{display:inline-block;text-decoration:none!important;font-size:13px;font-weight:700;padding:9px 16px;border-radius:9px;border:1.5px solid var(--au-maroon);color:var(--au-maroon)!important;background:#fff;transition:all .15s;}
-.au-btn:hover{background:#fbf3f5;}
+.au-btn:hover{background:#eef3fb;}
 .au-btn.solid{background:var(--au-maroon);color:#fff!important;}
 .au-btn.solid:hover{background:var(--au-deep);}
-.au-btn.muted{border-color:#d9d3d5;color:var(--au-muted)!important;cursor:default;}
+.au-btn.muted{border-color:#d3d9e4;color:var(--au-muted)!important;cursor:default;}
 div[data-testid="stExpander"]{border:1px solid var(--au-line);border-radius:11px;background:#fcfbfb;}
 div[data-testid="stSidebar"]{display:none;}
 
@@ -175,7 +169,7 @@ button[data-baseweb="tab"]{font-weight:600;}
 @media(max-width:900px){
   .au-grid{grid-template-columns:1fr;} .au-fgrid{grid-template-columns:1fr;gap:22px;}
   .au-hero{padding:48px 0 112px;} .au-hero .au-wrap{display:block;}
-  .au-hero-art{display:block;width:190px;margin:26px 0 0;} .au-nav{display:none;}
+  
   div[data-testid="stForm"]{margin-left:14px;margin-right:14px;padding:20px 16px!important;}
 }
 </style>
@@ -290,21 +284,14 @@ def cached_public_stats():
 # ──────────────────────────────────────────────────────────────────────────────
 # Shared layout pieces
 # ──────────────────────────────────────────────────────────────────────────────
-def render_header(active="Scholarly discovery"):
-    logo_html = (
-        f'<img src="{AU_LOGO_URI}" alt="Alliance University NAAC A+ logo">'
-        if AU_LOGO_URI else
-        '<div class="au-logo-fallback">ALLIANCE UNIVERSITY · NAAC A+</div>'
-    )
-    nav_items = ["Central Library", "Scholarly discovery", "Open access research"]
-    nav = "".join(f'<span class="{"on" if n == active else ""}">{n}</span>' for n in nav_items)
+def render_header():
+    crest = f'<img class="au-crest" src="{AU_LOGO_URI}" alt="Alliance University logo">' if AU_LOGO_URI else ""
     st.markdown(f"""
       <div class="au-topline"></div>
-      <div class="au-logobar"><div class="au-wrap">{logo_html}</div></div>
       <div class="au-navbar"><div class="au-wrap">
+        {crest}
         <div class="au-portal"><b>Open Access Scholar Research Publications</b>
           <span>Alliance University · Central Library</span></div>
-        <div class="au-nav">{nav}</div>
       </div></div>
     """, unsafe_allow_html=True)
 
@@ -636,19 +623,13 @@ if view == "results":
 stats = cached_public_stats()
 stats_html = ""
 if stats:
-    chips = [("Records", stats["total"]), ("Scopus indexed", stats["scopus_records"]),
-             ("Web of Science", stats["wos_records"]), ("Verified PDFs", stats["verified_pdfs"])]
+    chips = [("Total publications", stats["total"]), ("Scopus", stats["scopus_records"]),
+             ("Web of Science", stats["wos_records"])]
     stats_html = '<div class="au-stats">' + "".join(
         f'<div class="au-stat"><b>{int(v):,}</b><span>{label}</span></div>' for label, v in chips) + "</div>"
 
-illustration_path = ASSET_DIR / "auorr_search_illustration.jpg.b64"
-art_html = ""
-if illustration_path.exists():
-    illustration_uri = "data:image/jpeg;base64," + illustration_path.read_text(encoding="utf-8").strip()
-    art_html = f'<img class="au-hero-art" src="{illustration_uri}" alt="Research discovery illustration">'
-
 hero_bg = (
-    f"background-image:linear-gradient(115deg,rgba(51,8,15,.94),rgba(77,13,27,.88) 50%,rgba(116,23,43,.80)),url('{AU_BACKGROUND_URI}');"
+    f"background-image:linear-gradient(115deg,rgba(11,26,59,.94),rgba(20,42,87,.88) 50%,rgba(29,58,115,.80)),url('{AU_BACKGROUND_URI}');"
     "background-size:cover;background-position:center;"
     if AU_BACKGROUND_URI else ""
 )
@@ -662,13 +643,12 @@ st.markdown(f"""
          and follow verified links to legally available open-access full text.</p>
       {stats_html}
     </div>
-    {art_html}
   </div>
 </div>
 """, unsafe_allow_html=True)
 
 with st.form("public_discovery_form"):
-    st.markdown("<div class='au-eyebrow' style='color:#8a5360;margin-bottom:6px'>Start your research discovery</div>", unsafe_allow_html=True)
+    st.markdown("<div class='au-eyebrow' style='color:#4d628f;margin-bottom:6px'>Start your research discovery</div>", unsafe_allow_html=True)
     search_mode = st.radio("Search mode", ["Simple search", "Advanced search"], horizontal=True, label_visibility="collapsed")
     qcol, bcol = st.columns([5, 1.25])
     with qcol:
