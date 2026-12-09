@@ -1,8 +1,8 @@
-"""Small, DOI-deduplicated OA metadata pilot for AUORR.
+"""Year-wide DOI-deduplicated OA metadata indexing for AUORR.
 
-Fetches at most 25 Scopus and 25 Web of Science records for one year.
-Only records with a positive Unpaywall OA location are stored. No PDF body
-is fetched, downloaded, uploaded, or stored.
+Fetches all records the configured Scopus and Web of Science APIs make
+available for the selected publication year, then stores only records with
+a positive Unpaywall OA location. No PDF body is fetched or stored.
 """
 from datetime import datetime, timezone
 import re
@@ -11,7 +11,8 @@ import requests
 from database import get_connection
 from services.api_clients import _secret, _response_summary
 
-MAX_BATCH = 25
+SCOPUS_PAGE_SIZE = 200
+WOS_PAGE_SIZE = 50
 UNPAYWALL_URL = "https://api.unpaywall.org/v2/"
 
 
@@ -23,106 +24,128 @@ def _clean_doi(value):
     return value.strip().rstrip(" .")
 
 
-def _scopus_records(year, limit):
+def _scopus_records(year, limit=None):
+    """Retrieve all API-returnable Scopus records for a year in pages."""
     key = _secret("SCOPUS_API_KEY")
     if not key:
         raise RuntimeError("SCOPUS_API_KEY is missing.")
-    response = requests.get(
-        "https://api.elsevier.com/content/search/scopus",
-        headers={"X-ELS-APIKey": key, "Accept": "application/json"},
-        params={
-            "query": f"PUBYEAR = {int(year)} AND OPENACCESS(1)",
-            "count": min(int(limit), MAX_BATCH),
-            "start": 0,
-            "sort": "-coverDate",
-            "view": "STANDARD",
-        },
-        timeout=45,
-    )
-    data = _response_summary(response, "Scopus")
-    root = data.get("search-results", {})
-    entries = root.get("entry", []) or []
-    if isinstance(entries, dict):
-        entries = [entries]
     records = []
-    for item in entries:
-        doi = _clean_doi(item.get("prism:doi"))
-        title = item.get("dc:title")
-        if not doi or not title:
-            continue
-        cover = item.get("prism:coverDate") or ""
-        year_value = int(cover[:4]) if cover[:4].isdigit() else int(year)
-        records.append({
-            "doi": doi,
-            "title": str(title).strip(),
-            "year": year_value,
-            "document_type": item.get("subtypeDescription") or item.get("subtype"),
-            "journal": item.get("prism:publicationName"),
-            "publisher": item.get("dc:publisher"),
-            "authors": [item.get("dc:creator")] if item.get("dc:creator") else [],
-            "source": "Scopus",
-            "source_id": item.get("eid") or item.get("dc:identifier"),
-            "landing": item.get("link", [{}])[0].get("@href") if isinstance(item.get("link"), list) and item.get("link") else None,
-        })
-    return records, root.get("opensearch:totalResults", "unknown")
+    start = 0
+    total = None
+    while True:
+        response = requests.get(
+            "https://api.elsevier.com/content/search/scopus",
+            headers={"X-ELS-APIKey": key, "Accept": "application/json"},
+            params={
+                "query": f"PUBYEAR = {int(year)} AND OPENACCESS(1)",
+                "count": SCOPUS_PAGE_SIZE,
+                "start": start,
+                "sort": "-coverDate",
+                "view": "STANDARD",
+            },
+            timeout=60,
+        )
+        data = _response_summary(response, "Scopus")
+        root = data.get("search-results", {})
+        entries = root.get("entry", []) or []
+        if isinstance(entries, dict):
+            entries = [entries]
+        if total is None:
+            try:
+                total = int(root.get("opensearch:totalResults", 0))
+            except (TypeError, ValueError):
+                total = None
+        if not entries:
+            break
+        for item in entries:
+            doi = _clean_doi(item.get("prism:doi"))
+            title = item.get("dc:title")
+            if not doi or not title:
+                continue
+            cover = item.get("prism:coverDate") or ""
+            year_value = int(cover[:4]) if cover[:4].isdigit() else int(year)
+            records.append({
+                "doi": doi,
+                "title": str(title).strip(),
+                "year": year_value,
+                "document_type": item.get("subtypeDescription") or item.get("subtype"),
+                "journal": item.get("prism:publicationName"),
+                "publisher": item.get("dc:publisher"),
+                "authors": [item.get("dc:creator")] if item.get("dc:creator") else [],
+                "source": "Scopus",
+                "source_id": item.get("eid") or item.get("dc:identifier"),
+                "landing": item.get("link", [{}])[0].get("@href") if isinstance(item.get("link"), list) and item.get("link") else None,
+            })
+        start += len(entries)
+        if len(entries) < SCOPUS_PAGE_SIZE or (total is not None and start >= total):
+            break
+    return records, total if total is not None else "unknown"
 
-
-def _wos_records(year, limit):
+def _wos_records(year, limit=None):
+    """Retrieve all API-returnable Web of Science Starter records in pages."""
     key = _secret("WOS_API_KEY")
     if not key:
         raise RuntimeError("WOS_API_KEY is missing.")
-    response = requests.get(
-        "https://api.clarivate.com/apis/wos-starter/v1/documents",
-        headers={"X-ApiKey": key, "Accept": "application/json"},
-        params={"q": f"PY={int(year)}", "db": "WOS", "limit": min(int(limit), MAX_BATCH), "page": 1},
-        timeout=45,
-    )
-    data = _response_summary(response, "Web of Science")
-    hits = data.get("hits", []) or []
     records = []
-    for item in hits:
-        doi_value = item.get("doi") or item.get("identifiers", {}).get("doi")
-        doi = _clean_doi(doi_value)
-        title_value = item.get("title") or item.get("titles")
-        if isinstance(title_value, dict):
-            title_value = title_value.get("value") or title_value.get("content")
-        if isinstance(title_value, list):
-            title_value = title_value[0].get("value") if title_value and isinstance(title_value[0], dict) else (title_value[0] if title_value else None)
-        if not doi or not title_value:
-            continue
-        pub_year = item.get("year") or item.get("publicationYear") or year
-        try:
-            pub_year = int(str(pub_year)[:4])
-        except (TypeError, ValueError):
-            pub_year = int(year)
-        source_id = item.get("uid") or item.get("id") or item.get("UT")
-        authors_value = item.get("authors") or []
-        if isinstance(authors_value, dict):
-            authors_value = authors_value.get("authors", [])
-        authors = []
-        if isinstance(authors_value, list):
-            for author in authors_value:
-                if isinstance(author, dict):
-                    name = author.get("displayName") or author.get("wosStandard") or author.get("name")
-                else:
-                    name = str(author)
-                if name:
-                    authors.append(name)
-        records.append({
-            "doi": doi,
-            "title": str(title_value).strip(),
-            "year": pub_year,
-            "document_type": item.get("documentType") or item.get("types", [None])[0] if isinstance(item.get("types"), list) else item.get("documentType"),
-            "journal": item.get("source", {}).get("sourceTitle") if isinstance(item.get("source"), dict) else item.get("sourceTitle"),
-            "publisher": item.get("publisher"),
-            "authors": authors,
-            "source": "Web of Science",
-            "source_id": source_id,
-            "landing": item.get("links", {}).get("record") if isinstance(item.get("links"), dict) else None,
-        })
-    total = data.get("metadata", {}).get("total", "unknown")
-    return records, total
-
+    page = 1
+    total = None
+    while True:
+        response = requests.get(
+            "https://api.clarivate.com/apis/wos-starter/v1/documents",
+            headers={"X-ApiKey": key, "Accept": "application/json"},
+            params={"q": f"PY={int(year)}", "db": "WOS", "limit": WOS_PAGE_SIZE, "page": page},
+            timeout=60,
+        )
+        data = _response_summary(response, "Web of Science")
+        hits = data.get("hits", []) or []
+        if total is None:
+            try:
+                total = int(data.get("metadata", {}).get("total", 0))
+            except (TypeError, ValueError):
+                total = None
+        if not hits:
+            break
+        for item in hits:
+            doi_value = item.get("doi") or item.get("identifiers", {}).get("doi")
+            doi = _clean_doi(doi_value)
+            title_value = item.get("title") or item.get("titles")
+            if isinstance(title_value, dict):
+                title_value = title_value.get("value") or title_value.get("content")
+            if isinstance(title_value, list):
+                title_value = title_value[0].get("value") if title_value and isinstance(title_value[0], dict) else (title_value[0] if title_value else None)
+            if not doi or not title_value:
+                continue
+            pub_year = item.get("year") or item.get("publicationYear") or year
+            try:
+                pub_year = int(str(pub_year)[:4])
+            except (TypeError, ValueError):
+                pub_year = int(year)
+            source_id = item.get("uid") or item.get("id") or item.get("UT")
+            authors_value = item.get("authors") or []
+            if isinstance(authors_value, dict):
+                authors_value = authors_value.get("authors", [])
+            authors = []
+            if isinstance(authors_value, list):
+                for author in authors_value:
+                    name = (author.get("displayName") or author.get("wosStandard") or author.get("name")) if isinstance(author, dict) else str(author)
+                    if name:
+                        authors.append(name)
+            records.append({
+                "doi": doi,
+                "title": str(title_value).strip(),
+                "year": pub_year,
+                "document_type": item.get("documentType") or (item.get("types", [None])[0] if isinstance(item.get("types"), list) else None),
+                "journal": item.get("source", {}).get("sourceTitle") if isinstance(item.get("source"), dict) else item.get("sourceTitle"),
+                "publisher": item.get("publisher"),
+                "authors": authors,
+                "source": "Web of Science",
+                "source_id": source_id,
+                "landing": item.get("links", {}).get("record") if isinstance(item.get("links"), dict) else None,
+            })
+        if len(hits) < WOS_PAGE_SIZE or (total is not None and page * WOS_PAGE_SIZE >= total):
+            break
+        page += 1
+    return records, total if total is not None else "unknown"
 
 def _unpaywall(doi):
     email = _secret("UNPAYWALL_EMAIL")
@@ -234,11 +257,15 @@ def _save_record(record, oa):
     return article_id
 
 
-def run_pilot(year=2025, limit=25):
+def run_pilot(year=2025, limit=None):
+    """Index all API-returnable records for the selected year.
+
+    The optional limit argument is retained for backwards compatibility;
+    normal admin runs leave it unset and therefore have no AUORR record cap.
+    """
     year = int(year)
-    limit = min(max(int(limit), 1), MAX_BATCH)
     summary = {
-        "year": year, "limit_per_database": limit,
+        "year": year, "record_limit_per_database": "all available API records" if limit is None else int(limit),
         "Scopus": {"seen": 0, "oa_confirmed": 0, "saved": 0, "errors": []},
         "Web of Science": {"seen": 0, "oa_confirmed": 0, "saved": 0, "errors": []},
         "duplicates_or_missing_doi": 0,
@@ -251,7 +278,7 @@ def run_pilot(year=2025, limit=25):
                 with conn.cursor() as cur:
                     cur.execute(
                         "INSERT INTO sync_logs(source_name,status,message) VALUES (%s,'started',%s) RETURNING id",
-                        (provider, f"AUORR pilot for publication year {year}; max {limit} records"),
+                        (provider, f"AUORR year-wide indexing for publication year {year}; all API-returnable records"),
                     )
                     log_id = cur.fetchone()["id"]
             records, total = fetcher(year, limit)
@@ -287,4 +314,7 @@ def run_pilot(year=2025, limit=25):
                             "UPDATE sync_logs SET finished_at=NOW(),status='failed',message=%s WHERE id=%s",
                             (str(exc)[:2000],log_id),
                         )
+    summary["note"] = ("No fixed 25-record AUORR cap. Retrieval is paginated; actual coverage remains subject to "
+                       "the provider API subscription, result-window rules, rate limits and daily quotas. "
+                       "Only Unpaywall-confirmed open-access records are saved.")
     return summary
