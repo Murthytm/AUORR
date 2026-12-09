@@ -6,17 +6,35 @@ st.set_page_config(page_title="AUORR | Alliance University", page_icon="📚", l
 
 st.markdown("""
 <style>
-:root { --au-maroon:#78172b; --au-gold:#c7a45b; }
-.block-container {max-width: 1250px; padding-top: 0.8rem; padding-bottom: 2rem;}
+:root { --au-maroon:#74172b; --au-deep:#4d0d1b; --au-gold:#c9a45c; --au-ink:#202735; --au-muted:#687386; }
+.block-container {max-width:1280px; padding:0 2.1rem 2.4rem;}
 #MainMenu, footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
-.au-header {background:linear-gradient(110deg,#641326,#8b2338); color:white; padding:24px 32px; border-radius:0 0 12px 12px; margin:0 0 28px 0;}
-.au-brand {font-size:30px; font-weight:750; letter-spacing:.4px; margin:0;}
-.au-sub {font-size:14px; opacity:.92; margin-top:4px;}
-.au-rule {height:4px; background:#c7a45b; border:0; margin:0 0 24px 0;}
-.au-footer {background:#f4f1ed; border-top:3px solid #c7a45b; padding:18px 24px; border-radius:8px; color:#4b5563; font-size:13px; margin-top:36px;}
-.stButton>button[kind="primary"],button[kind="primary"] {background:#78172b; border-color:#78172b;}
-.result-title {font-size:18px; font-weight:650; color:#78172b;}
+.au-topline {height:6px;background:var(--au-gold);margin:0 -2.1rem 0;}
+.au-header {background:linear-gradient(112deg,var(--au-deep),var(--au-maroon) 68%,#91364a);color:#fff;padding:26px 34px 24px;margin:0 -2.1rem 28px;box-shadow:0 5px 18px rgba(45,10,20,.16);}
+.au-brandrow {display:flex;align-items:center;gap:16px;}
+.au-logo {width:54px;height:54px;border:1px solid rgba(255,255,255,.5);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;background:rgba(255,255,255,.09);}
+.au-brand {font-size:29px;font-weight:800;letter-spacing:.5px;line-height:1.1;}
+.au-sub {font-size:13px;opacity:.9;margin-top:6px;letter-spacing:.2px;}
+.au-headerline {height:1px;background:rgba(255,255,255,.22);margin:18px 0 12px;}
+.au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.9;}
+.au-hero {text-align:center;padding:18px 12px 10px;}
+.au-hero h1 {font-size:34px;color:var(--au-maroon);font-weight:750;margin:0 0 8px;}
+.au-hero p {font-size:15px;color:var(--au-muted);margin:0 auto;max-width:760px;}
+.au-searchpanel {background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:22px 24px;box-shadow:0 10px 30px rgba(25,35,50,.06);margin:18px auto 22px;max-width:980px;}
+div[data-testid="stForm"] {border:0;padding:0;}
+.stButton>button[kind="primary"],button[kind="primary"] {background:var(--au-maroon);border-color:var(--au-maroon);color:white;border-radius:8px;font-weight:650;min-height:43px;}
+.stButton>button[kind="primary"]:hover {background:var(--au-deep);border-color:var(--au-deep);}
+div[data-testid="stTextInput"] input {border-radius:8px;min-height:43px;}
+div[data-testid="stExpander"] {border:1px solid #e4e7ec;border-radius:10px;background:#fff;}
+.au-section-title {font-size:22px;color:var(--au-maroon);font-weight:750;margin:8px 0 4px;}
+.au-result-count {background:#f7f3ef;border-left:4px solid var(--au-gold);padding:11px 15px;border-radius:5px;margin:12px 0 18px;}
+div[data-testid="stVerticalBlockBorderWrapper"] {border-color:#e5e7eb!important;border-radius:12px!important;}
+.au-footer {background:#f4f1ed;border-top:4px solid var(--au-gold);padding:20px 26px;border-radius:8px;color:#4b5563;font-size:13px;margin-top:38px;line-height:1.7;}
+.au-footer strong {color:var(--au-maroon);}
+.au-admin-note {background:#f8f5f1;padding:12px 16px;border-radius:8px;border-left:4px solid var(--au-gold);}
+.result-title {font-size:18px;font-weight:700;color:var(--au-maroon);}
+@media(max-width:700px){.block-container{padding-left:1rem;padding-right:1rem}.au-header{margin-left:-1rem;margin-right:-1rem;padding:20px}.au-brand{font-size:23px}.au-hero h1{font-size:27px}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -91,12 +109,18 @@ def get_catalogue_stats():
 
 def render_header():
     st.markdown("""
+      <div class="au-topline"></div>
       <div class="au-header">
-        <div class="au-brand">📚 AUORR</div>
-        <div class="au-sub">Alliance University Open Research Discovery</div>
-        <div class="au-sub">Open-access research discovery · Verified indexing · Authorised full-text links</div>
+        <div class="au-brandrow">
+          <div class="au-logo">📚</div>
+          <div>
+            <div class="au-brand">AUORR</div>
+            <div class="au-sub">ALLIANCE UNIVERSITY OPEN RESEARCH DISCOVERY</div>
+          </div>
+        </div>
+        <div class="au-headerline"></div>
+        <div class="au-nav">CENTRAL LIBRARY&nbsp;&nbsp; | &nbsp;&nbsp;SCHOLARLY DISCOVERY&nbsp;&nbsp; | &nbsp;&nbsp;OPEN ACCESS RESEARCH</div>
       </div>
-      <div class="au-rule"></div>
     """, unsafe_allow_html=True)
 
 
@@ -219,9 +243,13 @@ if is_admin_route:
     render_footer()
     st.stop()
 
-st.markdown("<h2 style='text-align:center;color:#78172b;margin-bottom:4px'>Discover Research</h2>", unsafe_allow_html=True)
-st.markdown("<p style='text-align:center;color:#687080'>Search open-access scholarly literature indexed in Scopus and/or Web of Science.</p>", unsafe_allow_html=True)
-
+st.markdown("""
+<div class="au-hero">
+  <h1>Discover Research</h1>
+  <p>Explore scholarly articles indexed in Scopus and Web of Science, with links to legally available open-access full text.</p>
+</div>
+""", unsafe_allow_html=True)
+st.markdown('<div class="au-searchpanel">', unsafe_allow_html=True)
 with st.form("public_discovery_form"):
     qcol, bcol = st.columns([5,1])
     with qcol:
@@ -240,6 +268,7 @@ with st.form("public_discovery_form"):
             adv_doi = st.text_input("DOI (exact or partial)")
             adv_document_types = st.multiselect("Document type", ["Article","Review","Conference Paper","Book Chapter"])
         adv_year = st.slider("Publication year", 2000, 2026, (2020,2026))
+st.markdown('</div>', unsafe_allow_html=True)
 
 if submitted:
     try:
