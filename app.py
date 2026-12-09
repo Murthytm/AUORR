@@ -39,10 +39,23 @@ def search_articles(
     if query.strip():
         term = f"%{query.strip()}%"
         conditions.append(
-            "(a.title ILIKE %s OR COALESCE(a.abstract, '') ILIKE %s "
-            "OR COALESCE(a.doi, '') ILIKE %s)"
+            """(
+                a.title ILIKE %s
+                OR COALESCE(a.abstract, '') ILIKE %s
+                OR COALESCE(a.doi, '') ILIKE %s
+                OR COALESCE(a.subject, '') ILIKE %s
+                OR COALESCE(a.journal, '') ILIKE %s
+                OR COALESCE(a.publisher, '') ILIKE %s
+                OR EXISTS (
+                    SELECT 1
+                    FROM article_authors aa
+                    JOIN authors au ON au.id = aa.author_id
+                    WHERE aa.article_id = a.id
+                      AND au.display_name ILIKE %s
+                )
+            )"""
         )
-        params.extend([term, term, term])
+        params.extend([term, term, term, term, term, term, term])
 
     if year_from is not None:
         conditions.append("(a.publication_year IS NULL OR a.publication_year >= %s)")
@@ -142,7 +155,7 @@ discover_tab, audit_tab, admin_tab = st.tabs(
 
 with discover_tab:
     st.subheader("Search the open-access catalogue")
-    st.caption("Search by article title, keywords, DOI, author, journal or publisher.")
+    st.caption("Search across article titles, abstracts, DOIs, subjects, journals, publishers and author names. Leave the search box empty to browse all available records.")
 
     with st.form("auorr_search_form"):
         query = st.text_input(
