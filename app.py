@@ -37,10 +37,15 @@ div[data-testid="stMain"] {background:transparent;}
 .au-sub {font-size:13px;opacity:.92;margin-top:6px;letter-spacing:.2px;}
 .au-headerline {height:1px;background:rgba(255,255,255,.24);margin:16px 0 11px;}
 .au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.95;}
-.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.92),rgba(255,255,255,.89)),url("__AU_BG__") center 42%/cover;border:1px solid rgba(255,255,255,.96);border-radius:18px;margin:10px auto 20px;max-width:1500px;box-shadow:0 12px 35px rgba(25,30,40,.12);}
-.au-hero h1 {font-size:clamp(34px,4vw,56px);color:var(--au-maroon);font-weight:800;margin:0 0 12px;text-shadow:0 1px 10px rgba(255,255,255,.55);}
-.au-hero p {font-size:clamp(15px,1.4vw,19px);color:#343b49;margin:0 auto;max-width:850px;font-weight:550;}
-.au-searchpanel {background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.9);border-radius:18px;padding:clamp(20px,3vw,38px);box-shadow:0 18px 50px rgba(31,25,25,.15);margin:10px auto 34px;max-width:1120px;}
+.au-hero {display:flex;align-items:center;justify-content:space-between;gap:28px;text-align:left;padding:clamp(24px,4vw,52px);min-height:330px;background:linear-gradient(110deg,#fff 0%,#fffaf8 65%,#f7eef0 100%);border:1px solid #eee5e6;border-radius:18px;margin:10px auto 18px;max-width:1500px;box-shadow:0 10px 30px rgba(25,30,40,.07);overflow:hidden;}
+.au-hero-copy {flex:1;min-width:0;max-width:760px;}
+.au-hero h1 {font-size:clamp(32px,3.7vw,52px);color:var(--au-maroon);font-weight:850;margin:0 0 12px;line-height:1.12;}
+.au-hero p {font-size:clamp(15px,1.35vw,18px);color:#343b49;margin:0;max-width:690px;font-weight:500;line-height:1.6;}
+.au-hero-art {width:min(31%,330px);max-height:310px;object-fit:contain;filter:drop-shadow(0 12px 18px rgba(74,20,35,.12));}
+.au-searchpanel {background:#fff;border:1px solid #e9e5e6;border-radius:16px;padding:clamp(18px,2.5vw,30px);box-shadow:0 10px 28px rgba(31,25,25,.07);margin:0 auto 24px;max-width:1120px;}
+.au-wizard-label {font-size:12px;letter-spacing:1.1px;text-transform:uppercase;color:#8a5360;font-weight:750;margin-bottom:8px;}
+.au-trustrow {display:flex;justify-content:center;gap:30px;flex-wrap:wrap;color:#5e3440;font-size:13px;margin:18px auto 4px;}
+@media(max-width:760px){.au-hero{display:block;text-align:center;min-height:0;padding:26px 18px}.au-hero-art{width:190px;max-height:190px;margin:18px auto 0}.au-hero-copy{margin:auto}.au-trustrow{gap:12px}}
 div[data-testid="stForm"] {border:0;padding:0;}
 .stButton>button[kind="primary"],button[kind="primary"] {background:var(--au-maroon);border-color:var(--au-maroon);color:white;border-radius:9px;font-weight:700;min-height:46px;}
 .stButton>button[kind="primary"]:hover {background:var(--au-deep);border-color:var(--au-deep);}
@@ -423,33 +428,56 @@ if view == "results":
     render_footer()
     st.stop()
 
-# Homepage: only the primary search and optional advanced fields.
-st.markdown("""
+# Homepage: minimal discovery landing page with a guided search wizard.
+illustration_path = ASSET_DIR / "auorr_search_illustration.jpg.b64"
+illustration_uri = ""
+if illustration_path.exists():
+    illustration_uri = "data:image/jpeg;base64," + illustration_path.read_text(encoding="utf-8").strip()
+art_html = f'<img class="au-hero-art" src="{illustration_uri}" alt="AI-generated research assistant illustration">' if illustration_uri else ""
+st.markdown(f"""
 <div class="au-hero">
-  <h1>Discover Research</h1>
-  <p>Explore scholarly articles indexed in Scopus and Web of Science, with links to legally available open-access full text.</p>
+  <div class="au-hero-copy">
+    <div class="au-wizard-label">ALLIANCE UNIVERSITY · CENTRAL LIBRARY</div>
+    <h1>Discover. Explore. Access.</h1>
+    <p>Search scholarly research publications indexed in Scopus and Web of Science, and follow verified links to legally available open-access full text.</p>
+  </div>
+  {art_html}
 </div>
 """, unsafe_allow_html=True)
+
 st.markdown('<div class="au-searchpanel">', unsafe_allow_html=True)
+st.markdown("<div class='au-wizard-label'>START YOUR RESEARCH DISCOVERY</div>", unsafe_allow_html=True)
 with st.form("public_discovery_form"):
+    search_mode = st.radio("Search mode", ["Simple search", "Advanced search"], horizontal=True, label_visibility="collapsed")
     qcol, bcol = st.columns([5, 1])
     with qcol:
-        query = st.text_input("Search articles", placeholder="Enter title, keyword, author, DOI or journal...")
+        query = st.text_input("Search articles", placeholder="Enter a title, keyword, author, DOI or journal...")
     with bcol:
         st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
-        submitted = st.form_submit_button("Search", type="primary", use_container_width=True)
-    with st.expander("Advanced search", expanded=False):
-        ac1, ac2 = st.columns(2)
+        submitted = st.form_submit_button("Search catalogue →", type="primary", use_container_width=True)
+    adv_author = adv_subject = adv_journal = adv_publisher = adv_doi = ""
+    adv_document_types = []
+    adv_year = (2000, 2026)
+    if search_mode == "Advanced search":
+        st.divider()
+        st.markdown("**Advanced search wizard · refine your query before searching**")
+        step1, step2, step3 = st.columns(3)
+        step1.caption("1 · PEOPLE")
+        step2.caption("2 · PUBLICATION")
+        step3.caption("3 · LIMITS")
+        ac1, ac2, ac3 = st.columns(3)
         with ac1:
-            adv_author = st.text_input("Author name")
+            adv_author = st.text_input("Author")
             adv_subject = st.text_input("Subject / research area")
-            adv_journal = st.text_input("Journal title")
         with ac2:
+            adv_journal = st.text_input("Journal title")
             adv_publisher = st.text_input("Publisher")
-            adv_doi = st.text_input("DOI (exact or partial)")
+            adv_doi = st.text_input("DOI")
+        with ac3:
             adv_document_types = st.multiselect("Document type", ["Article", "Review", "Conference Paper", "Book Chapter"])
-        adv_year = st.slider("Publication year", 2000, 2026, (2020, 2026))
+            adv_year = st.slider("Publication year", 2000, 2026, (2020, 2026))
 st.markdown("</div>", unsafe_allow_html=True)
+st.markdown("<div class='au-trustrow'><span>✓ Verified indexing evidence</span><span>↗ Legal open-access links</span><span>⌕ Metadata-based discovery</span></div>", unsafe_allow_html=True)
 
 if submitted:
     try:
