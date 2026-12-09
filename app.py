@@ -99,6 +99,79 @@ with st.expander("Catalogue audit – unique articles and indexing overlap", exp
             "Scopus and Web of Science counts can overlap; 'indexed_in_both' identifies that overlap."
         )
 
+with st.expander("Article-level validation – DOI, indexing, OA and PDF links", expanded=True):
+    audit_term = st.text_input(
+        "Find an article by title or DOI",
+        key="article_audit_term",
+        placeholder="Enter a title keyword or DOI",
+    )
+    if st.button("Load article validation report", key="load_article_audit"):
+        try:
+            with get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT
+                            a.id, a.title, a.doi, a.publication_year, a.journal,
+                            a.oa_status, a.oa_license, a.landing_page_url,
+                            a.pdf_url, a.pdf_url_verified,
+                            COALESCE((
+                                SELECT string_agg(DISTINCT ix.database_name, ', ' ORDER BY ix.database_name)
+                                FROM article_indexing ix WHERE ix.article_id=a.id
+                            ), '') AS indexing_sources,
+                            COALESCE((
+                                SELECT string_agg(DISTINCT au.display_name, ', ' ORDER BY au.display_name)
+                                FROM article_authors aa JOIN authors au ON au.id=aa.author_id
+                                WHERE aa.article_id=a.id
+                            ), '') AS authors,
+                            (SELECT COUNT(*) FROM article_indexing ix WHERE ix.article_id=a.id) AS indexing_rows,
+                            (SELECT COUNT(*) FROM oa_locations ol WHERE ol.article_id=a.id) AS oa_location_rows
+                        FROM articles a
+                        WHERE (%s = '' OR a.title ILIKE %s OR COALESCE(a.doi,'') ILIKE %s)
+                        ORDER BY a.publication_year DESC NULLS LAST, a.title
+                        LIMIT 200
+                        """,
+                        (audit_term.strip(), f"%{audit_term.strip()}%", f"%{audit_term.strip()}%"),
+                    )
+                    rows = cur.fetchall()
+                    cur.execute(
+                        """
+                        SELECT COUNT(*) AS duplicate_doi_groups
+                        FROM (
+                            SELECT lower(trim(doi)) AS normalized_doi
+                            FROM articles
+                            WHERE doi IS NOT NULL AND trim(doi) <> ''
+                            GROUP BY lower(trim(doi))
+                            HAVING COUNT(*) > 1
+                        ) d
+                        """
+                    )
+                    duplicate_dois = cur.fetchone()["duplicate_doi_groups"]
+            st.session_state["auorr_article_audit"] = rows
+            st.session_state["auorr_duplicate_dois"] = duplicate_dois
+        except Exception as exc:
+            st.error(f"Article validation report failed: {exc}")
+    if "auorr_article_audit" in st.session_state:
+        st.metric("Articles in this report", len(st.session_state["auorr_article_audit"]))
+        st.metric("Duplicate normalised DOI groups", st.session_state.get("auorr_duplicate_dois", "Not checked"))
+        for article in st.session_state["auorr_article_audit"]:
+            with st.container(border=True):
+                st.markdown(f"**{article['title']}**")
+                st.caption(f"DOI: {article.get('doi') or 'Not available'} · Year: {article.get('publication_year') or 'Unknown'}")
+                st.write(f"Authors: {article.get('authors') or 'Not supplied'}")
+                st.write(f"Journal: {article.get('journal') or 'Not supplied'}")
+                st.write(f"Indexing evidence: {article.get('indexing_sources') or 'No source row'}")
+                st.write(f"OA status: {article.get('oa_status') or 'Not recorded'} · Licence: {article.get('oa_license') or 'Not supplied'}")
+                st.write(f"Indexing rows: {article.get('indexing_rows')} · OA locations: {article.get('oa_location_rows')}")
+                if article.get("landing_page_url"):
+                    st.markdown(f"[Open OA landing page]({article['landing_page_url']})")
+                if article.get("pdf_url") and article.get("pdf_url_verified"):
+                    st.markdown(f"[📄 Open verified PDF]({article['pdf_url']})")
+                elif article.get("pdf_url"):
+                    st.caption("PDF URL exists but is not verified as a direct PDF link.")
+                else:
+                    st.caption("No direct PDF URL recorded; use the DOI or OA landing page.")
+
 with st.expander("API connectivity checks", expanded=True):
     st.caption("These checks request a single metadata sample. They do not import records or download PDFs.")
     c1, c2, c3 = st.columns(3)
