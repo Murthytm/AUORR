@@ -156,13 +156,20 @@ div[data-testid="stSidebar"]{display:none;}
 
 /* ── Footer ── */
 .au-footer{margin-top:80px;background:linear-gradient(110deg,var(--au-darker),var(--au-deep) 55%,var(--au-maroon));border-top:5px solid var(--au-gold);color:rgba(255,255,255,.86);font-size:13.5px;line-height:1.75;}
-.au-footer .au-wrap{padding-top:44px;padding-bottom:20px;}
+.au-footer .au-wrap{padding-top:22px;padding-bottom:22px;}
+.au-copy{text-align:center;font-size:14px;font-weight:500;letter-spacing:.3px;}
 .au-fgrid{display:grid;grid-template-columns:1.6fr 1fr 1fr;gap:40px;}
 .au-footer h4{font:700 17px 'Jost',sans-serif;color:#fff;margin:0 0 10px;}
 .au-footer h5{font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:var(--au-gold);margin:0 0 10px;font-weight:700;}
 .au-footer a{color:rgba(255,255,255,.86);text-decoration:none;}
 .au-footer a:hover{color:var(--au-gold);}
 .au-fbottom{border-top:1px solid rgba(255,255,255,.18);margin-top:30px;padding-top:16px;font-size:12px;opacity:.8;display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap;}
+
+/* ── Filter panel ── */
+div[data-testid="stColumn"]:has(.au-filter-marker),div[data-testid="column"]:has(.au-filter-marker){
+  background:linear-gradient(180deg,#e6edf8,#dbe5f4);border:1px solid #cbd8ec;border-radius:16px;padding:22px 20px 18px;
+  box-shadow:0 6px 20px rgba(11,26,59,.08);align-self:flex-start;}
+div[data-testid="stColumn"]:has(.au-filter-marker) h3{margin-top:0;}
 
 /* ── Admin ── */
 .au-admin-title{font:700 32px 'Jost',sans-serif;color:var(--au-maroon);margin:30px 0 2px;}
@@ -303,28 +310,7 @@ def render_header():
 def render_footer():
     st.markdown("""
       <div class="au-footer"><div class="au-wrap">
-        <div class="au-fgrid">
-          <div>
-            <h4>Alliance University · Central Library</h4>
-            AUORR – Alliance University Open Research Discovery.<br>
-            Discover scholarly literature through verified indexing records and legally
-            available open-access links. AUORR stores bibliographic metadata only; article
-            PDFs remain on their original publisher or repository platforms.
-          </div>
-          <div>
-            <h5>Discover</h5>
-            Scopus-indexed research<br>Web of Science-indexed research<br>Open-access full text
-          </div>
-          <div>
-            <h5>Library</h5>
-            Central Library<br>Scholarly discovery<br>
-            <a href="?view=admin">Administrator sign-in</a>
-          </div>
-        </div>
-        <div class="au-fbottom">
-          <span>© Alliance University · Central Library. All rights reserved.</span>
-          <span>Metadata-based discovery · Legal open-access links only</span>
-        </div>
+        <div class="au-copy">© Alliance University · Central Library. All rights reserved.</div>
       </div></div>
     """, unsafe_allow_html=True)
 
@@ -538,6 +524,7 @@ if view == "results":
         all_records = st.session_state["public_search_records"]
         left, main = st.columns([1, 3.2], gap="large")
         with left:
+            st.markdown("<span class='au-filter-marker'></span>", unsafe_allow_html=True)
             st.markdown("### Refine results")
             st.caption("Select filters to narrow the retrieved records.")
 
