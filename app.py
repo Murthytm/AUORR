@@ -224,9 +224,10 @@ with discover_tab:
                     badges.append("Web of Science verified")
                 if item.get("oa_status"):
                     badges.append(f"Open access: {item['oa_status']}")
-                st.success(" | ".join(badges)) if badges else st.warning(
-                    "Indexing or open-access evidence is incomplete."
-                )
+                if badges:
+                    st.success(" | ".join(badges))
+                else:
+                    st.warning("Indexing or open-access evidence is incomplete.")
 
                 doi = item.get("doi")
                 pdf_url = item.get("pdf_url")
