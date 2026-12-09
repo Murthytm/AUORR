@@ -51,6 +51,54 @@ with st.expander("2025 indexing pilot – maximum 25 records per database", expa
         st.subheader("Latest pilot results")
         st.json(st.session_state["auorr_pilot_result"])
 
+with st.expander("Catalogue audit – unique articles and indexing overlap", expanded=True):
+    if st.button("Refresh catalogue statistics", key="refresh_catalogue_stats"):
+        try:
+            with get_connection() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        SELECT
+                            COUNT(*) AS unique_articles,
+                            COUNT(*) FILTER (WHERE publication_year = 2025) AS articles_2025,
+                            COUNT(*) FILTER (WHERE oa_status IS NOT NULL) AS oa_articles,
+                            COUNT(*) FILTER (WHERE pdf_url_verified = TRUE AND pdf_url IS NOT NULL) AS verified_pdf_links,
+                            COUNT(*) FILTER (
+                                WHERE EXISTS (
+                                    SELECT 1 FROM article_indexing ix
+                                    WHERE ix.article_id = articles.id AND ix.database_name='Scopus'
+                                )
+                            ) AS scopus_articles,
+                            COUNT(*) FILTER (
+                                WHERE EXISTS (
+                                    SELECT 1 FROM article_indexing ix
+                                    WHERE ix.article_id = articles.id AND ix.database_name='Web of Science'
+                                )
+                            ) AS wos_articles,
+                            COUNT(*) FILTER (
+                                WHERE EXISTS (
+                                    SELECT 1 FROM article_indexing ix
+                                    WHERE ix.article_id = articles.id AND ix.database_name='Scopus'
+                                )
+                                AND EXISTS (
+                                    SELECT 1 FROM article_indexing ix
+                                    WHERE ix.article_id = articles.id AND ix.database_name='Web of Science'
+                                )
+                            ) AS indexed_in_both
+                        FROM articles
+                        """
+                    )
+                    stats = cur.fetchone()
+            st.session_state["auorr_catalogue_stats"] = stats
+        except Exception as exc:
+            st.error(f"Could not audit catalogue: {exc}")
+    if "auorr_catalogue_stats" in st.session_state:
+        st.json(st.session_state["auorr_catalogue_stats"])
+        st.caption(
+            "Unique article count is based on DOI-deduplicated article rows. "
+            "Scopus and Web of Science counts can overlap; 'indexed_in_both' identifies that overlap."
+        )
+
 with st.expander("API connectivity checks", expanded=True):
     st.caption("These checks request a single metadata sample. They do not import records or download PDFs.")
     c1, c2, c3 = st.columns(3)
