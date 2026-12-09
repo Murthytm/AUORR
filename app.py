@@ -6,35 +6,39 @@ st.set_page_config(page_title="AUORR | Alliance University", page_icon="📚", l
 
 st.markdown("""
 <style>
-:root { --au-maroon:#74172b; --au-deep:#4d0d1b; --au-gold:#c9a45c; --au-ink:#202735; --au-muted:#687386; }
-.block-container {max-width:1280px; padding:0 2.1rem 2.4rem;}
-#MainMenu, footer {visibility:hidden;}
+:root {--au-maroon:#74172b;--au-deep:#4d0d1b;--au-gold:#c9a45c;--au-ink:#202735;--au-muted:#687386;}
+.block-container {max-width:100%!important;width:100%!important;padding:0 3.2vw 2.5rem!important;}
+#MainMenu,footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
-.au-topline {height:6px;background:var(--au-gold);margin:0 -2.1rem 0;}
-.au-header {background:linear-gradient(112deg,var(--au-deep),var(--au-maroon) 68%,#91364a);color:#fff;padding:26px 34px 24px;margin:0 -2.1rem 28px;box-shadow:0 5px 18px rgba(45,10,20,.16);}
+div[data-testid="stAppViewContainer"] {
+ background:linear-gradient(90deg,rgba(255,250,246,.91),rgba(255,250,246,.73) 52%,rgba(255,250,246,.34)),
+ url("https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=2200&q=85") center center/cover fixed;
+}
+div[data-testid="stMain"] {background:transparent;}
+.au-topline {height:6px;background:var(--au-gold);margin:0 -3.2vw;}
+.au-header {background:linear-gradient(110deg,rgba(77,13,27,.98),rgba(116,23,43,.97));color:#fff;padding:22px 3.2vw 20px;margin:0 -3.2vw 26px;box-shadow:0 5px 20px rgba(45,10,20,.2);}
 .au-brandrow {display:flex;align-items:center;gap:16px;}
-.au-logo {width:54px;height:54px;border:1px solid rgba(255,255,255,.5);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:28px;background:rgba(255,255,255,.09);}
-.au-brand {font-size:29px;font-weight:800;letter-spacing:.5px;line-height:1.1;}
-.au-sub {font-size:13px;opacity:.9;margin-top:6px;letter-spacing:.2px;}
-.au-headerline {height:1px;background:rgba(255,255,255,.22);margin:18px 0 12px;}
-.au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.9;}
-.au-hero {text-align:center;padding:18px 12px 10px;}
-.au-hero h1 {font-size:34px;color:var(--au-maroon);font-weight:750;margin:0 0 8px;}
-.au-hero p {font-size:15px;color:var(--au-muted);margin:0 auto;max-width:760px;}
-.au-searchpanel {background:#fff;border:1px solid #e4e7ec;border-radius:14px;padding:22px 24px;box-shadow:0 10px 30px rgba(25,35,50,.06);margin:18px auto 22px;max-width:980px;}
+.au-logo {width:56px;height:56px;border:1px solid rgba(255,255,255,.5);border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:29px;background:rgba(255,255,255,.1);}
+.au-brand {font-size:31px;font-weight:800;letter-spacing:.5px;line-height:1.1;}
+.au-sub {font-size:13px;opacity:.92;margin-top:6px;letter-spacing:.2px;}
+.au-headerline {height:1px;background:rgba(255,255,255,.24);margin:16px 0 11px;}
+.au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.95;}
+.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;}
+.au-hero h1 {font-size:clamp(34px,4vw,56px);color:var(--au-maroon);font-weight:800;margin:0 0 12px;text-shadow:0 1px 10px rgba(255,255,255,.55);}
+.au-hero p {font-size:clamp(15px,1.4vw,19px);color:#343b49;margin:0 auto;max-width:850px;font-weight:550;}
+.au-searchpanel {background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.9);border-radius:18px;padding:clamp(20px,3vw,38px);box-shadow:0 18px 50px rgba(31,25,25,.15);margin:10px auto 34px;max-width:1120px;}
 div[data-testid="stForm"] {border:0;padding:0;}
-.stButton>button[kind="primary"],button[kind="primary"] {background:var(--au-maroon);border-color:var(--au-maroon);color:white;border-radius:8px;font-weight:650;min-height:43px;}
+.stButton>button[kind="primary"],button[kind="primary"] {background:var(--au-maroon);border-color:var(--au-maroon);color:white;border-radius:9px;font-weight:700;min-height:46px;}
 .stButton>button[kind="primary"]:hover {background:var(--au-deep);border-color:var(--au-deep);}
-div[data-testid="stTextInput"] input {border-radius:8px;min-height:43px;}
-div[data-testid="stExpander"] {border:1px solid #e4e7ec;border-radius:10px;background:#fff;}
-.au-section-title {font-size:22px;color:var(--au-maroon);font-weight:750;margin:8px 0 4px;}
-.au-result-count {background:#f7f3ef;border-left:4px solid var(--au-gold);padding:11px 15px;border-radius:5px;margin:12px 0 18px;}
-div[data-testid="stVerticalBlockBorderWrapper"] {border-color:#e5e7eb!important;border-radius:12px!important;}
-.au-footer {background:#f4f1ed;border-top:4px solid var(--au-gold);padding:20px 26px;border-radius:8px;color:#4b5563;font-size:13px;margin-top:38px;line-height:1.7;}
-.au-footer strong {color:var(--au-maroon);}
-.au-admin-note {background:#f8f5f1;padding:12px 16px;border-radius:8px;border-left:4px solid var(--au-gold);}
-.result-title {font-size:18px;font-weight:700;color:var(--au-maroon);}
-@media(max-width:700px){.block-container{padding-left:1rem;padding-right:1rem}.au-header{margin-left:-1rem;margin-right:-1rem;padding:20px}.au-brand{font-size:23px}.au-hero h1{font-size:27px}}
+div[data-testid="stTextInput"] input {border-radius:9px;min-height:46px;background:#fff;}
+div[data-testid="stExpander"] {border:1px solid #e4e7ec;border-radius:11px;background:rgba(255,255,255,.94);}
+.au-section-title {font-size:25px;color:var(--au-maroon);font-weight:800;margin:10px 0 4px;}
+.au-result-count {background:rgba(255,255,255,.94);border-left:4px solid var(--au-gold);padding:13px 17px;border-radius:7px;margin:12px 0 18px;}
+div[data-testid="stVerticalBlockBorderWrapper"] {border-color:#e5e7eb!important;border-radius:13px!important;background:rgba(255,255,255,.94);}
+.result-title {font-size:19px;font-weight:750;color:var(--au-maroon);}
+.au-footer {background:linear-gradient(110deg,rgba(77,13,27,.98),rgba(116,23,43,.97));border-top:4px solid var(--au-gold);padding:22px 3vw;border-radius:8px;color:#fff;font-size:13px;margin:40px -3.2vw 0;line-height:1.75;}
+.au-footer strong {color:#fff;}
+@media(max-width:700px){.block-container{padding-left:1rem!important;padding-right:1rem!important}.au-header{margin-left:-1rem;margin-right:-1rem;padding:20px}.au-brand{font-size:24px}.au-hero{padding-top:40px;min-height:auto}.au-hero h1{font-size:30px}.au-footer{margin-left:-1rem;margin-right:-1rem}}
 </style>
 """, unsafe_allow_html=True)
 
