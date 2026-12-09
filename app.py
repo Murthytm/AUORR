@@ -26,7 +26,7 @@ st.markdown("""
 header[data-testid="stHeader"] {background:transparent;}
 div[data-testid="stAppViewContainer"] {
  background-color:#f5f6f8;
- background-image:linear-gradient(90deg,rgba(255,255,255,.91),rgba(255,255,255,.84) 52%,rgba(255,255,255,.76)),url("${AU_BACKGROUND_URI}");
+ background-image:linear-gradient(90deg,rgba(255,255,255,.94),rgba(255,255,255,.90) 52%,rgba(255,255,255,.84)),url("__AU_BG__");
  background-position:center center;background-size:cover;background-attachment:fixed;
 }
 div[data-testid="stMain"] {background:transparent;}
@@ -38,7 +38,7 @@ div[data-testid="stMain"] {background:transparent;}
 .au-sub {font-size:13px;opacity:.92;margin-top:6px;letter-spacing:.2px;}
 .au-headerline {height:1px;background:rgba(255,255,255,.24);margin:16px 0 11px;}
 .au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.95;}
-.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.80),rgba(255,255,255,.70)),url("${AU_BACKGROUND_URI}") center 42%/cover;border:1px solid rgba(255,255,255,.9);border-radius:18px;margin:10px auto 20px;max-width:1500px;box-shadow:0 12px 35px rgba(25,30,40,.12);}
+.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.93),rgba(255,255,255,.88)),url("__AU_BG__") center 42%/cover;border:1px solid rgba(255,255,255,.9);border-radius:18px;margin:10px auto 20px;max-width:1500px;box-shadow:0 12px 35px rgba(25,30,40,.12);}
 .au-hero h1 {font-size:clamp(34px,4vw,56px);color:var(--au-maroon);font-weight:800;margin:0 0 12px;text-shadow:0 1px 10px rgba(255,255,255,.55);}
 .au-hero p {font-size:clamp(15px,1.4vw,19px);color:#343b49;margin:0 auto;max-width:850px;font-weight:550;}
 .au-searchpanel {background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.9);border-radius:18px;padding:clamp(20px,3vw,38px);box-shadow:0 18px 50px rgba(31,25,25,.15);margin:10px auto 34px;max-width:1120px;}
@@ -55,7 +55,7 @@ div[data-testid="stVerticalBlockBorderWrapper"] {border-color:#e5e7eb!important;
 .au-footer strong {color:#fff;}
 @media(max-width:700px){.block-container{padding-left:1rem!important;padding-right:1rem!important}.au-header{margin-left:-1rem;margin-right:-1rem;padding:20px}.au-brand{font-size:24px}.au-hero{padding-top:40px;min-height:auto}.au-hero h1{font-size:30px}.au-footer{margin-left:-1rem;margin-right:-1rem}}
 </style>
-""", unsafe_allow_html=True)
+""".replace("__AU_BG__", AU_BACKGROUND_URI), unsafe_allow_html=True)
 
 
 def search_articles(query="", indexing=None, oa_type=None, year_from=None, year_to=None,
@@ -152,17 +152,21 @@ def get_catalogue_stats():
 
 
 def render_header():
-    st.markdown("""
+    logo_html = (
+        f'<img src="{AU_LOGO_URI}" alt="Alliance University NAAC A+ logo" '
+        'style="display:block;width:100%;max-width:1050px;max-height:132px;object-fit:contain;margin:auto;">'
+        if AU_LOGO_URI else
+        '<div style="color:#74172b;font-size:26px;font-weight:800;text-align:center;">ALLIANCE UNIVERSITY · NAAC A+</div>'
+    )
+    st.markdown(f"""
       <div class="au-topline"></div>
       <div class="au-header">
-        <div class="au-brandrow">
-          <div style="width:100%;background:#ffffff;border-radius:12px;padding:10px 18px;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 12px rgba(0,0,0,.12);">
-            ${AU_LOGO_URI ? `<img src="${AU_LOGO_URI}" alt="Alliance University NAAC A+ logo" style="display:block;width:min(100%,1120px);max-height:145px;object-fit:contain;">` : `<div style="color:#74172b;font-size:26px;font-weight:800;">ALLIANCE UNIVERSITY · NAAC A+</div>`}
-          </div>
-          <div style="padding:12px 2px 0;">
-            <div class="au-brand">Open Access Scholar Research Publications</div>
-            <div class="au-sub">ALLIANCE UNIVERSITY · CENTRAL LIBRARY</div>
-          </div>
+        <div style="width:100%;background:#fff;border-radius:12px;padding:8px 18px;box-shadow:0 2px 12px rgba(0,0,0,.12);">
+          {logo_html}
+        </div>
+        <div style="text-align:center;padding:20px 8px 4px;">
+          <div class="au-brand">Open Access Scholar Research Publications</div>
+          <div class="au-sub">ALLIANCE UNIVERSITY · CENTRAL LIBRARY</div>
         </div>
         <div class="au-headerline"></div>
         <div class="au-nav">CENTRAL LIBRARY&nbsp;&nbsp; | &nbsp;&nbsp;SCHOLARLY DISCOVERY&nbsp;&nbsp; | &nbsp;&nbsp;OPEN ACCESS RESEARCH</div>
