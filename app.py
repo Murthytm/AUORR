@@ -232,10 +232,11 @@ def render_admin():
                 st.error(f"Indexing pilot failed: {exc}")
 
 
-# A separate route keeps administration out of the public discovery interface.
-is_admin_route = st.query_params.get("view", "") == "admin"
+# Separate public search, results and administrator views.
+view = st.query_params.get("view", "home")
 render_header()
-if is_admin_route:
+
+if view == "admin":
     if st.session_state.get("auorr_admin_authenticated"):
         render_admin()
     elif admin_login():
@@ -243,6 +244,108 @@ if is_admin_route:
     render_footer()
     st.stop()
 
+if view == "results":
+    if "public_search_records" not in st.session_state:
+        st.warning("Please start by searching the catalogue.")
+        if st.button("Back to search", type="primary"):
+            st.query_params["view"] = "home"
+            st.rerun()
+        render_footer()
+        st.stop()
+
+    st.markdown("<div class='au-section-title'>Search results</div>", unsafe_allow_html=True)
+    st.caption("Refine your search using the filters in the left panel.")
+    if st.button("← Back to search", key="back_to_search"):
+        st.query_params["view"] = "home"
+        st.rerun()
+
+    all_records = st.session_state["public_search_records"]
+    left, main = st.columns([1, 3.2], gap="large")
+    with left:
+        st.markdown("### Refine results")
+        st.caption("Select filters to narrow the retrieved records.")
+        index_filter = st.multiselect("Indexing database", ["Scopus", "Web of Science", "Both"], key="result_index_filter")
+        oa_values = sorted({str(x.get("oa_status")).title() for x in all_records if x.get("oa_status")})
+        oa_filter = st.multiselect("Open-access route", oa_values, key="result_oa_filter")
+        year_values = sorted({x.get("publication_year") for x in all_records if x.get("publication_year")}, reverse=True)
+        year_filter = st.multiselect("Publication year", year_values, key="result_year_filter")
+        type_values = sorted({x.get("document_type") for x in all_records if x.get("document_type")})
+        type_filter = st.multiselect("Document type", type_values, key="result_type_filter")
+        author_filter = st.text_input("Author contains", key="result_author_filter")
+        journal_filter = st.text_input("Journal contains", key="result_journal_filter")
+        publisher_filter = st.text_input("Publisher contains", key="result_publisher_filter")
+        if st.button("Clear filters", key="clear_result_filters"):
+            for key in ["result_index_filter","result_oa_filter","result_year_filter","result_type_filter",
+                        "result_author_filter","result_journal_filter","result_publisher_filter"]:
+                st.session_state.pop(key, None)
+            st.rerun()
+
+    filtered = []
+    for item in all_records:
+        if index_filter:
+            if "Both" in index_filter:
+                if not (item.get("scopus_indexed") and item.get("wos_indexed")):
+                    continue
+            elif not (("Scopus" in index_filter and item.get("scopus_indexed")) or
+                      ("Web of Science" in index_filter and item.get("wos_indexed"))):
+                continue
+        if oa_filter and str(item.get("oa_status") or "").title() not in oa_filter:
+            continue
+        if year_filter and item.get("publication_year") not in year_filter:
+            continue
+        if type_filter and item.get("document_type") not in type_filter:
+            continue
+        if author_filter and author_filter.lower() not in (item.get("authors") or "").lower():
+            continue
+        if journal_filter and journal_filter.lower() not in (item.get("journal") or "").lower():
+            continue
+        if publisher_filter and publisher_filter.lower() not in (item.get("publisher") or "").lower():
+            continue
+        filtered.append(item)
+
+    with main:
+        st.markdown(
+            f"<div class='au-result-count'><b>{len(filtered)} results</b> from {len(all_records)} retrieved records</div>",
+            unsafe_allow_html=True
+        )
+        if not filtered:
+            st.info("No records match the selected filters. Clear filters or broaden your search.")
+        for number, item in enumerate(filtered, 1):
+            with st.container(border=True):
+                st.markdown(f"<div class='result-title'>{number}. {item.get('title') or 'Title unavailable'}</div>", unsafe_allow_html=True)
+                st.write(f"{item.get('authors') or 'Author details unavailable'} · {item.get('publication_year') or 'Year unavailable'}")
+                st.caption(f"{item.get('journal') or 'Journal not supplied'} · {item.get('publisher') or 'Publisher not supplied'}")
+                badges = []
+                if item.get("scopus_indexed"):
+                    badges.append("Scopus indexed")
+                if item.get("wos_indexed"):
+                    badges.append("Web of Science indexed")
+                if item.get("oa_status"):
+                    badges.append(f"Open access: {item['oa_status']}")
+                if badges:
+                    st.success(" · ".join(badges))
+                link_cols = st.columns(3)
+                doi = item.get("doi")
+                if doi:
+                    doi_url = doi if doi.startswith("http") else f"https://doi.org/{doi}"
+                    link_cols[0].markdown(f"[DOI / Publisher page]({doi_url})")
+                if item.get("pdf_url") and item.get("pdf_url_verified"):
+                    link_cols[1].markdown(f"[📄 Open verified PDF]({item['pdf_url']})")
+                elif item.get("landing_page_url"):
+                    link_cols[1].markdown(f"[Open OA full-text page]({item['landing_page_url']})")
+                else:
+                    link_cols[1].caption("No verified PDF link")
+                with st.expander("Article details"):
+                    st.write("**Abstract**")
+                    st.write(item.get("abstract") or "Abstract not available.")
+                    st.write(f"**Document type:** {item.get('document_type') or 'Not supplied'}")
+                    st.write(f"**Subject:** {item.get('subject') or 'Not supplied'}")
+                    st.write(f"**OA licence:** {item.get('oa_license') or 'Not supplied'}")
+                    st.write(f"**DOI:** {doi or 'Not available'}")
+    render_footer()
+    st.stop()
+
+# Homepage: only the primary search and optional advanced fields.
 st.markdown("""
 <div class="au-hero">
   <h1>Discover Research</h1>
@@ -251,7 +354,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 st.markdown('<div class="au-searchpanel">', unsafe_allow_html=True)
 with st.form("public_discovery_form"):
-    qcol, bcol = st.columns([5,1])
+    qcol, bcol = st.columns([5, 1])
     with qcol:
         query = st.text_input("Search articles", placeholder="Enter title, keyword, author, DOI or journal...")
     with bcol:
@@ -266,90 +369,35 @@ with st.form("public_discovery_form"):
         with ac2:
             adv_publisher = st.text_input("Publisher")
             adv_doi = st.text_input("DOI (exact or partial)")
-            adv_document_types = st.multiselect("Document type", ["Article","Review","Conference Paper","Book Chapter"])
-        adv_year = st.slider("Publication year", 2000, 2026, (2020,2026))
-st.markdown('</div>', unsafe_allow_html=True)
+            adv_document_types = st.multiselect("Document type", ["Article", "Review", "Conference Paper", "Book Chapter"])
+        adv_year = st.slider("Publication year", 2000, 2026, (2020, 2026))
+st.markdown("</div>", unsafe_allow_html=True)
 
 if submitted:
     try:
         with st.spinner("Searching the AUORR catalogue..."):
             search_term = query.strip() or adv_doi.strip()
-            records = search_articles(query=search_term, author=adv_author, subject=adv_subject,
-                journal=adv_journal, publisher=adv_publisher, document_types=adv_document_types,
-                year_from=adv_year[0], year_to=adv_year[1])
+            records = search_articles(
+                query=search_term, author=adv_author, subject=adv_subject,
+                journal=adv_journal, publisher=adv_publisher,
+                document_types=adv_document_types,
+                year_from=adv_year[0], year_to=adv_year[1]
+            )
         st.session_state["public_search_records"] = records
-        st.session_state["public_search_query"] = query
+        st.session_state["public_search_query"] = query or adv_doi
         st.session_state["public_search_filters"] = {
-            "author":adv_author,"subject":adv_subject,"journal":adv_journal,
-            "publisher":adv_publisher,"doi":adv_doi,"document_types":adv_document_types,
-            "year":adv_year
+            "author": adv_author, "subject": adv_subject, "journal": adv_journal,
+            "publisher": adv_publisher, "doi": adv_doi,
+            "document_types": adv_document_types, "year": adv_year
         }
+        for key in ["result_index_filter","result_oa_filter","result_year_filter","result_type_filter",
+                    "result_author_filter","result_journal_filter","result_publisher_filter"]:
+            st.session_state.pop(key, None)
+        st.query_params["view"] = "results"
+        st.rerun()
     except Exception as exc:
         st.error(f"Search failed: {exc}")
         st.info("Please check the database connection or contact the library administrator.")
 
-if "public_search_records" in st.session_state:
-    all_records = st.session_state["public_search_records"]
-    st.divider()
-    st.subheader("Search results")
-    st.caption(f"Search: {st.session_state.get('public_search_query') or 'All available records'}")
-    st.write(f"**{len(all_records)}** record(s) retrieved. Use the result filters below to refine your results.")
-    with st.expander("Filter search results", expanded=True):
-        fc1,fc2,fc3,fc4 = st.columns(4)
-        with fc1:
-            index_filter = st.multiselect("Indexing database",["Scopus","Web of Science","Both"],key="result_index_filter")
-        with fc2:
-            oa_filter = st.multiselect("Open-access route",["Gold","Hybrid","Green","Bronze","Diamond"],key="result_oa_filter")
-        with fc3:
-            years = sorted({r["publication_year"] for r in all_records if r.get("publication_year")}, reverse=True)
-            year_filter = st.multiselect("Publication year",years,key="result_year_filter")
-        with fc4:
-            types = sorted({r["document_type"] for r in all_records if r.get("document_type")})
-            type_filter = st.multiselect("Document type",types,key="result_type_filter")
-    filtered = []
-    for item in all_records:
-        if index_filter:
-            if "Both" in index_filter:
-                if not (item["scopus_indexed"] and item["wos_indexed"]): continue
-            elif not (("Scopus" in index_filter and item["scopus_indexed"]) or
-                      ("Web of Science" in index_filter and item["wos_indexed"])): continue
-        if oa_filter and (item.get("oa_status") or "").lower() not in [x.lower() for x in oa_filter]: continue
-        if year_filter and item.get("publication_year") not in year_filter: continue
-        if type_filter and item.get("document_type") not in type_filter: continue
-        filtered.append(item)
-    st.write(f"**{len(filtered)}** record(s) after filters.")
-    if not filtered:
-        st.warning("No results match the selected filters. Clear one or more filters.")
-    for n,item in enumerate(filtered,1):
-        with st.container(border=True):
-            st.markdown(f"<div class='result-title'>{n}. {item.get('title') or 'Title unavailable'}</div>",unsafe_allow_html=True)
-            st.write(f"{item.get('authors') or 'Author details unavailable'} · {item.get('publication_year') or 'Year unavailable'}")
-            st.caption(f"{item.get('journal') or 'Journal not supplied'} · {item.get('publisher') or 'Publisher not supplied'}")
-            badges=[]
-            if item.get("scopus_indexed"): badges.append("Scopus indexed")
-            if item.get("wos_indexed"): badges.append("Web of Science indexed")
-            if item.get("oa_status"): badges.append(f"OA: {item['oa_status']}")
-            if badges: st.success(" · ".join(badges))
-            links=st.columns(3)
-            doi=item.get("doi")
-            if doi:
-                doi_url=doi if doi.startswith("http") else f"https://doi.org/{doi}"
-                links[0].markdown(f"[DOI / Publisher page]({doi_url})")
-            if item.get("pdf_url") and item.get("pdf_url_verified"):
-                links[1].markdown(f"[📄 Open verified PDF]({item['pdf_url']})")
-            elif item.get("landing_page_url"):
-                links[1].markdown(f"[Open OA full-text page]({item['landing_page_url']})")
-            else:
-                links[1].caption("No verified PDF link")
-            with st.expander("Article details"):
-                st.write("**Abstract**")
-                st.write(item.get("abstract") or "Abstract not available.")
-                st.write(f"**Document type:** {item.get('document_type') or 'Not supplied'}")
-                st.write(f"**Subject:** {item.get('subject') or 'Not supplied'}")
-                st.write(f"**OA licence:** {item.get('oa_license') or 'Not supplied'}")
-                st.write(f"**DOI:** {doi or 'Not available'}")
-    if not filtered:
-        st.caption("Try clearing the result filters or changing the search terms.")
-
 render_footer()
-st.markdown("<div style='text-align:center;font-size:12px;color:#7b8190;margin-top:8px'><a href='?view=admin'>Administrator sign-in</a></div>",unsafe_allow_html=True)
+st.markdown("<div style='text-align:center;font-size:12px;color:#7b8190;margin-top:8px'><a href='?view=admin'>Administrator sign-in</a></div>", unsafe_allow_html=True)
