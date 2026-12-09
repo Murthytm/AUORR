@@ -1,3 +1,99 @@
+import streamlit as st
+from database import get_connection
+
+st.set_page_config(
+    page_title="AUORR | Alliance University",
+    page_icon="📚",
+    layout="wide",
+)
+
+st.title("AUORR")
+st.caption("Alliance University Open Research Discovery")
+st.write(
+    "Discover legally available open-access research articles verified as indexed "
+    "in Scopus and/or Web of Science."
+)
+
+def search_articles(
+    query="", indexing=None, oa_type=None, year_from=None, year_to=None,
+    document_types=None, subject="", author="", journal="", publisher=""
+):
+    """Search the PostgreSQL catalogue. No external API is called from this page."""
+    conditions = ["1=1"]
+    params = []
+
+    if query.strip():
+        term = f"%{query.strip()}%"
+        conditions.append(
+            "(a.title ILIKE %s OR COALESCE(a.abstract, '') ILIKE %s "
+            "OR COALESCE(a.doi, '') ILIKE %s)"
+        )
+        params.extend([term, term, term])
+
+    if year_from is not None:
+        conditions.append("(a.publication_year IS NULL OR a.publication_year >= %s)")
+        params.append(year_from)
+    if year_to is not None:
+        conditions.append("(a.publication_year IS NULL OR a.publication_year <= %s)")
+        params.append(year_to)
+    if document_types:
+        conditions.append("a.document_type = ANY(%s)")
+        params.append(document_types)
+    if subject.strip():
+        conditions.append("COALESCE(a.subject, '') ILIKE %s")
+        params.append(f"%{subject.strip()}%")
+    if journal.strip():
+        conditions.append("COALESCE(a.journal, '') ILIKE %s")
+        params.append(f"%{journal.strip()}%")
+    if publisher.strip():
+        conditions.append("COALESCE(a.publisher, '') ILIKE %s")
+        params.append(f"%{publisher.strip()}%")
+    if author.strip():
+        conditions.append("""
+            EXISTS (
+                SELECT 1
+                FROM article_authors aa
+                JOIN authors au ON au.id = aa.author_id
+                WHERE aa.article_id = a.id
+                  AND au.display_name ILIKE %s
+            )
+        """)
+        params.append(f"%{author.strip()}%")
+    if oa_type:
+        conditions.append("a.oa_status = ANY(%s)")
+        params.append(oa_type)
+
+    sql = f"""
+        SELECT
+            a.*,
+            COALESCE((
+                SELECT string_agg(au.display_name, ', ' ORDER BY aa.author_position)
+                FROM article_authors aa
+                JOIN authors au ON au.id = aa.author_id
+                WHERE aa.article_id = a.id
+            ), '') AS authors,
+            EXISTS (
+                SELECT 1 FROM article_indexing ix
+                WHERE ix.article_id = a.id
+                  AND ix.database_name = 'Scopus'
+            ) AS scopus_indexed,
+            EXISTS (
+                SELECT 1 FROM article_indexing ix
+                WHERE ix.article_id = a.id
+                  AND ix.database_name = 'Web of Science'
+            ) AS wos_indexed
+        FROM articles a
+        WHERE {" AND ".join(conditions)}
+        ORDER BY a.publication_year DESC NULLS LAST, a.title
+        LIMIT 100
+    """
+
+    with get_connection() as conn:
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            records = cur.fetchall()
+
+    if indexing:
         selected = set(indexing)
         if "Both" in selected:
             records = [
