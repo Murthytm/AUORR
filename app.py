@@ -1,5 +1,6 @@
 import streamlit as st
 from database import get_connection, test_connection, get_schema_status
+from services.api_clients import test_scopus, test_wos, test_unpaywall
 
 st.set_page_config(
     page_title="AUORR | Alliance University",
@@ -29,6 +30,31 @@ with st.expander("System status – Neon database", expanded=False):
         except Exception as exc:
             st.error(f"Database test failed: {exc}")
             st.info("Check DATABASE_URL in Streamlit Secrets and confirm schema.sql was executed in the production branch.")
+with st.expander("API connectivity checks", expanded=True):
+    st.caption("These checks request a single metadata sample. They do not import records or download PDFs.")
+    c1, c2, c3 = st.columns(3)
+    if c1.button("Test Scopus API"):
+        try:
+            result = test_scopus()
+            st.success("Scopus API authentication and sample search succeeded.")
+            st.json(result)
+        except Exception as exc:
+            st.error(str(exc))
+    if c2.button("Test Web of Science API"):
+        try:
+            result = test_wos()
+            st.success("Web of Science API authentication and sample search succeeded.")
+            st.json(result)
+        except Exception as exc:
+            st.error(str(exc))
+    if c3.button("Test Unpaywall"):
+        try:
+            result = test_unpaywall()
+            st.success("Unpaywall API request succeeded.")
+            st.json(result)
+        except Exception as exc:
+            st.error(str(exc))
+
 st.write(
     "Discover legally available open-access research articles verified as indexed "
     "in Scopus and/or Web of Science."
