@@ -304,7 +304,7 @@ def render_header():
       <div class="au-topline"></div>
       <div class="au-navbar" style="background-image:linear-gradient(105deg,rgba(11,26,59,.93) 0%,rgba(20,42,87,.80) 45%,rgba(29,58,115,.50) 100%),url('{AU_HEADER_URI}');"><div class="au-wrap">
         {crest}
-        <div class="au-portal"><b>Open Access Scholar Research Publications</b>
+        <div class="au-portal"><b>Open Access Scholarly Research Publications</b>
           <span>Alliance University · Central Library</span></div>
         <a class="au-login" href="?view=admin" target="_self">Admin login</a>
       </div></div>
