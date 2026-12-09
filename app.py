@@ -25,9 +25,8 @@ st.markdown("""
 #MainMenu,footer {visibility:hidden;}
 header[data-testid="stHeader"] {background:transparent;}
 div[data-testid="stAppViewContainer"] {
- background-color:#f5f6f8;
- background-image:linear-gradient(90deg,rgba(255,255,255,.94),rgba(255,255,255,.90) 52%,rgba(255,255,255,.84)),url("__AU_BG__");
- background-position:center center;background-size:cover;background-attachment:fixed;
+ background:#f4f5f7;
+ background-image:none;
 }
 div[data-testid="stMain"] {background:transparent;}
 .au-topline {height:6px;background:var(--au-gold);margin:0 -3.2vw;}
@@ -38,7 +37,7 @@ div[data-testid="stMain"] {background:transparent;}
 .au-sub {font-size:13px;opacity:.92;margin-top:6px;letter-spacing:.2px;}
 .au-headerline {height:1px;background:rgba(255,255,255,.24);margin:16px 0 11px;}
 .au-nav {font-size:12px;letter-spacing:1.3px;text-transform:uppercase;opacity:.95;}
-.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.93),rgba(255,255,255,.88)),url("__AU_BG__") center 42%/cover;border:1px solid rgba(255,255,255,.9);border-radius:18px;margin:10px auto 20px;max-width:1500px;box-shadow:0 12px 35px rgba(25,30,40,.12);}
+.au-hero {text-align:center;padding:clamp(42px,8vh,100px) 14px 26px;min-height:30vh;background:linear-gradient(90deg,rgba(255,255,255,.92),rgba(255,255,255,.89)),url("__AU_BG__") center 42%/cover;border:1px solid rgba(255,255,255,.96);border-radius:18px;margin:10px auto 20px;max-width:1500px;box-shadow:0 12px 35px rgba(25,30,40,.12);}
 .au-hero h1 {font-size:clamp(34px,4vw,56px);color:var(--au-maroon);font-weight:800;margin:0 0 12px;text-shadow:0 1px 10px rgba(255,255,255,.55);}
 .au-hero p {font-size:clamp(15px,1.4vw,19px);color:#343b49;margin:0 auto;max-width:850px;font-weight:550;}
 .au-searchpanel {background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.9);border-radius:18px;padding:clamp(20px,3vw,38px);box-shadow:0 18px 50px rgba(31,25,25,.15);margin:10px auto 34px;max-width:1120px;}
