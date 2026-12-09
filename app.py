@@ -1,5 +1,5 @@
 import streamlit as st
-from database import get_connection
+from database import get_connection, test_connection, get_schema_status
 
 st.set_page_config(
     page_title="AUORR | Alliance University",
@@ -8,7 +8,27 @@ st.set_page_config(
 )
 
 st.title("AUORR")
+
 st.caption("Alliance University Open Research Discovery")
+
+with st.expander("System status – Neon database", expanded=False):
+    if st.button("Test database connection", key="test_neon"):
+        try:
+            status = test_connection()
+            schema = get_schema_status()
+            st.success("Neon PostgreSQL connection successful.")
+            st.write({
+                "database": status["database_name"],
+                "database_user": status["database_user"],
+                "server_time": str(status["server_time"]),
+            })
+            if schema["missing"]:
+                st.error("Some required tables are missing: " + ", ".join(schema["missing"]))
+            else:
+                st.success("All six required AUORR tables are present.")
+        except Exception as exc:
+            st.error(f"Database test failed: {exc}")
+            st.info("Check DATABASE_URL in Streamlit Secrets and confirm schema.sql was executed in the production branch.")
 st.write(
     "Discover legally available open-access research articles verified as indexed "
     "in Scopus and/or Web of Science."
