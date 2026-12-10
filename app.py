@@ -132,6 +132,18 @@ div[data-testid="stTextInput"] label p,div[data-testid="stSlider"] label p,div[d
 .au-library-banner img{width:34%;max-width:330px;height:150px;object-fit:cover;border-radius:14px;box-shadow:0 8px 22px rgba(11,26,59,.14);}
 @media(max-width:700px){.au-library-banner{margin:20px 16px 14px;padding:18px;flex-direction:column;align-items:flex-start;gap:16px}.au-library-banner img{width:100%;max-width:none;height:160px}.au-library-copy h2{font-size:23px}}
 
+/* ── Hero with background image + search box ── */
+.st-key-au_hero{padding:56px max(20px,calc((100% - 1184px)/2)) 52px;background-size:cover;background-position:center 45%;
+  background-color:var(--au-darker);gap:14px!important;}
+.st-key-au_hero .au-hero{background:none;padding:0;overflow:visible;}
+.st-key-au_hero .au-hero::after{display:none;}
+.st-key-au_hero .au-hero .au-wrap{padding:0;max-width:none;}
+.st-key-au_hero .au-hero-copy{text-shadow:0 2px 12px rgba(0,0,0,.55);}
+.st-key-au_hero .au-stats{margin-top:24px;}
+.st-key-au_hero div[data-testid="stRadio"]{margin-top:12px;}
+.st-key-au_hero div[data-testid="stRadio"] label p{color:#fff;font-weight:600;text-shadow:0 1px 6px rgba(0,0,0,.6);}
+.st-key-au_hero div[data-testid="stForm"]{margin:0;max-width:none;padding:18px!important;background:rgba(255,255,255,.96);}
+
 /* ── Sections ── */
 .au-trust{display:flex;justify-content:center;gap:34px;flex-wrap:wrap;margin:26px auto 6px;font-size:13px;font-weight:600;color:#2c3e66;}
 .au-trust span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--au-gold);margin-right:9px;vertical-align:middle;}
@@ -638,64 +650,56 @@ if stats:
     stats_html = '<div class="au-stats">' + "".join(
         f'<div class="au-stat"><b>{int(v):,}</b><span>{label}</span></div>' for label, v in chips) + "</div>"
 
-hero_bg = (
-    f"background-image:linear-gradient(115deg,rgba(11,26,59,.94),rgba(20,42,87,.88) 50%,rgba(29,58,115,.80)),url('{AU_BACKGROUND_URI}');"
-    "background-size:cover;background-position:center;"
-    if AU_BACKGROUND_URI else ""
-)
-st.markdown(f"""
-<div class="au-hero" style="{hero_bg}">
+hero_image = f",url('{AU_BACKGROUND_URI}')" if AU_BACKGROUND_URI else ""
+if hero_image:
+    st.markdown(
+        "<style>.st-key-au_hero{background-image:linear-gradient(100deg,rgba(11,26,59,.84) 0%,"
+        f"rgba(11,26,59,.52) 55%,rgba(11,26,59,.12) 100%){hero_image};}}</style>",
+        unsafe_allow_html=True,
+    )
+
+with st.container(key="au_hero"):
+    st.markdown(f"""
+<div class="au-hero">
   <div class="au-wrap">
     <div class="au-hero-copy">
       <div class="au-eyebrow">Alliance University · Central Library</div>
       <h1>Discover. Explore. <em>Access.</em></h1>
       <p>Search scholarly research publications indexed in Scopus and Web of Science,
-         and follow verified links to legally available open-access full text.</p>
-      {stats_html}
+         and follow verified links to legally available open-access full text.</p>{stats_html}
     </div>
   </div>
 </div>
 """, unsafe_allow_html=True)
 
-st.markdown(f"""
-<div class="au-library-banner">
-  <div class="au-library-copy">
-    <div class="au-library-kicker">Alliance University · Central Library</div>
-    <h2>Explore scholarly knowledge</h2>
-    <p>Discover Scopus and Web of Science indexed open-access research publications.</p>
-  </div>
-
-</div>
-""", unsafe_allow_html=True)
-
-with st.form("public_discovery_form"):
-    st.markdown("<div class='au-eyebrow' style='color:#4d628f;margin-bottom:6px'>Start your research discovery</div>", unsafe_allow_html=True)
+    # Outside the form so that switching mode updates the page immediately.
     search_mode = st.radio("Search mode", ["Simple search", "Advanced search"], horizontal=True, label_visibility="collapsed")
-    qcol, bcol = st.columns([5, 1.25])
-    with qcol:
-        query = st.text_input("Search articles", placeholder="Enter a title, keyword, author, DOI or journal…", label_visibility="collapsed")
-    with bcol:
-        submitted = st.form_submit_button("Search catalogue →", type="primary", use_container_width=True)
-    adv_author = adv_subject = adv_journal = adv_publisher = adv_doi = ""
-    adv_document_types = []
-    adv_year = (2000, 2026)
-    if search_mode == "Advanced search":
-        st.divider()
-        st.markdown("**Advanced search · refine your query before searching**")
-        ac1, ac2, ac3 = st.columns(3)
-        with ac1:
-            st.caption("1 · PEOPLE & TOPIC")
-            adv_author = st.text_input("Author")
-            adv_subject = st.text_input("Subject / research area")
-        with ac2:
-            st.caption("2 · PUBLICATION")
-            adv_journal = st.text_input("Journal title")
-            adv_publisher = st.text_input("Publisher")
-            adv_doi = st.text_input("DOI")
-        with ac3:
-            st.caption("3 · LIMITS")
-            adv_document_types = st.multiselect("Document type", ["Article", "Review", "Conference Paper", "Book Chapter"])
-            adv_year = st.slider("Publication year", 2000, 2026, (2020, 2026))
+    with st.form("public_discovery_form"):
+        qcol, bcol = st.columns([5, 1.25])
+        with qcol:
+            query = st.text_input("Search articles", placeholder="Enter a title, keyword, author, DOI or journal…", label_visibility="collapsed")
+        with bcol:
+            submitted = st.form_submit_button("Search catalogue →", type="primary", use_container_width=True)
+        adv_author = adv_subject = adv_journal = adv_publisher = adv_doi = ""
+        adv_document_types = []
+        adv_year = (2000, 2026)
+        if search_mode == "Advanced search":
+            st.divider()
+            st.markdown("**Advanced search · refine your query before searching**")
+            ac1, ac2, ac3 = st.columns(3)
+            with ac1:
+                st.caption("1 · PEOPLE & TOPIC")
+                adv_author = st.text_input("Author")
+                adv_subject = st.text_input("Subject / research area")
+            with ac2:
+                st.caption("2 · PUBLICATION")
+                adv_journal = st.text_input("Journal title")
+                adv_publisher = st.text_input("Publisher")
+                adv_doi = st.text_input("DOI")
+            with ac3:
+                st.caption("3 · LIMITS")
+                adv_document_types = st.multiselect("Document type", ["Article", "Review", "Conference Paper", "Book Chapter"])
+                adv_year = st.slider("Publication year", 2000, 2026, (2020, 2026))
 
 st.markdown("""
 <div class='au-trust'>
