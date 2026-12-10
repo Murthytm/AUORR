@@ -221,15 +221,6 @@ button[data-baseweb="tab"]{font-weight:600;}
 # ──────────────────────────────────────────────────────────────────────────────
 # Light / dark theme
 # ──────────────────────────────────────────────────────────────────────────────
-def current_theme():
-    """?theme= in the URL wins; otherwise follow the visitor's Streamlit/device theme."""
-    chosen = st.query_params.get("theme")
-    if chosen in ("light", "dark"):
-        return chosen
-    detected = getattr(getattr(st, "context", None), "theme", None)
-    return "dark" if getattr(detected, "type", None) == "dark" else "light"
-
-
 PALETTES = {
     "light": dict(bg="#f3f6fb", card="#ffffff", field="#ffffff", ink="#1d2433", body="#3b4455",
                   muted="#626b7f", line="#dbe2ee", accent="#1d3a73", hover="#eef3fb", panel="#e3ebf7",
@@ -289,7 +280,7 @@ div[data-testid="stColumn"]:has(.au-filter-marker),div[data-testid="column"]:has
 .stApp .st-key-au_nav button p{color:#fff!important;font-weight:600;font-size:13px;}
 .stApp .st-key-au_nav button:hover{background:var(--au-gold)!important;border-color:var(--au-gold)!important;}
 .stApp .st-key-au_nav button:hover p{color:var(--au-darker)!important;}
-.au-navbar .au-wrap{padding-right:340px;}
+.au-navbar .au-wrap{padding-right:230px;}
 @media(max-width:900px){
   .au-navbar .au-wrap{padding-right:28px;}
   .st-key-au_nav{position:static;transform:none;width:100%!important;justify-content:flex-end;padding:10px 16px;background:var(--au-deep);}
@@ -312,9 +303,16 @@ div[data-testid="stColumn"]:has(.au-filter-marker),div[data-testid="column"]:has
 """
 
 
-def apply_theme(mode):
-    tokens = "".join(f"--t-{name}:{value};" for name, value in PALETTES[mode].items())
-    st.markdown(f"<style>:root{{{tokens}color-scheme:{mode};}}{THEME_CSS}</style>", unsafe_allow_html=True)
+def apply_theme():
+    """Follow the device's light/dark setting automatically, with no switch needed."""
+    def tokens(mode):
+        values = "".join(f"--t-{name}:{value};" for name, value in PALETTES[mode].items())
+        return f":root{{{values}color-scheme:{mode};}}"
+
+    st.markdown(
+        f"<style>{tokens('light')}@media (prefers-color-scheme: dark){{{tokens('dark')}}}{THEME_CSS}</style>",
+        unsafe_allow_html=True,
+    )
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -425,7 +423,7 @@ def cached_public_stats():
 # ──────────────────────────────────────────────────────────────────────────────
 # Shared layout pieces
 # ──────────────────────────────────────────────────────────────────────────────
-def render_header(view, mode):
+def render_header(view):
     crest = f'<img class="au-crest" src="{AU_LOGO_URI}" alt="Alliance University logo">' if AU_LOGO_URI else ""
     with st.container(key="au_header"):
         st.markdown(f"""
@@ -437,9 +435,6 @@ def render_header(view, mode):
       </div></div>
     """, unsafe_allow_html=True)
         with st.container(key="au_nav"):
-            if st.button("☀️ Light" if mode == "dark" else "🌙 Dark", key="theme_toggle"):
-                st.query_params["theme"] = "light" if mode == "dark" else "dark"
-                st.rerun()
             target, label = ("home", "🏠 Discovery portal") if view == "admin" else ("admin", "🔐 Admin login")
             if st.button(label, key="nav_switch"):
                 st.query_params["view"] = target
@@ -648,9 +643,8 @@ def render_result_card(number, item):
 # Routing
 # ──────────────────────────────────────────────────────────────────────────────
 view = st.query_params.get("view", "home")
-theme_mode = current_theme()
-apply_theme(theme_mode)
-render_header(view, theme_mode)
+apply_theme()
+render_header(view)
 
 # ── Admin ──
 if view == "admin":
