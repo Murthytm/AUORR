@@ -67,117 +67,77 @@ def _clean_doi(value):
 
 
 def _scopus_records(year, limit=None):
-    """Fetch Scopus OA records; use subject partitions if cursor access is denied."""
+    """Fetch Scopus records through elsapy, using its 25-record page retrieval."""
+    try:
+        from elsapy.elsclient import ElsClient
+        from elsapy.elssearch import ElsSearch
+    except ImportError as exc:
+        raise RuntimeError(
+            "The elsapy package is not installed. Add elsapy to requirements.txt and redeploy."
+        ) from exc
+
     key = _secret("SCOPUS_API_KEY")
     if not key:
         raise RuntimeError("SCOPUS_API_KEY is missing.")
-    base_url = "https://api.elsevier.com/content/search/scopus"
-    headers = {"X-ELS-APIKey": key, "Accept": "application/json"}
-    base_query = f"PUBYEAR = {int(year)} AND OPENACCESS(1)"
-    records, seen_dois, warnings = [], set(), []
-    total_reported = None
 
-    def add_entries(entries):
-        for item in entries:
-            doi = _clean_doi(item.get("prism:doi"))
-            title = item.get("dc:title")
-            if not doi or not title or doi.lower() in seen_dois:
-                continue
-            seen_dois.add(doi.lower())
-            cover = item.get("prism:coverDate") or ""
-            year_value = int(cover[:4]) if cover[:4].isdigit() else int(year)
-            records.append({
-                "doi": doi, "title": str(title).strip(), "year": year_value,
-                "document_type": item.get("subtypeDescription") or item.get("subtype"),
-                "journal": item.get("prism:publicationName"),
-                "publisher": item.get("dc:publisher"),
-                "authors": [item.get("dc:creator")] if item.get("dc:creator") else [],
-                "source": "Scopus",
-                "source_id": item.get("eid") or item.get("dc:identifier"),
-                "landing": item.get("link", [{}])[0].get("@href")
-                    if isinstance(item.get("link"), list) and item.get("link") else None,
-            })
+    client = ElsClient(key)
+    inst_token = _secret("SCOPUS_INST_TOKEN")
+    if inst_token:
+        client.inst_token = inst_token
 
-    def parse_page(response):
-        data = _response_summary(response, "Scopus")
-        root = data.get("search-results", {})
-        entries = root.get("entry", []) or []
-        if isinstance(entries, dict):
-            entries = [entries]
-        try:
-            total = int(root.get("opensearch:totalResults", 0))
-        except (TypeError, ValueError):
-            total = None
-        return root, entries, total
+    query = f"PUBYEAR = {int(year)} AND OPENACCESS(1)"
+    search = ElsSearch(query, "scopus")
+    try:
+        # elsapy retrieves Scopus document results in 25-record pages when
+        # get_all=True; this preserves the requested page size without a
+        # separate fixed total-record cap in AUORR.
+        search.execute(client, get_all=True)
+    except Exception as exc:
+        message = str(exc)
+        if "429" in message or "rate" in message.lower() or "quota" in message.lower():
+            raise RuntimeError(
+                "Scopus API rate/quota limit reached while elsapy was retrieving pages. "
+                "Wait for the provider quota window to reset, then retry indexing. "
+                f"Original error: {message}"
+            ) from exc
+        raise RuntimeError(f"Scopus elsapy retrieval failed: {message}") from exc
 
-    cursor, cursor_ok = "*", True
-    while cursor:
-        try:
-            response = _api_get(
-                base_url, headers=headers,
-                params={"query": base_query, "count": SCOPUS_PAGE_SIZE,
-                        "cursor": cursor, "sort": "-coverDate", "view": "STANDARD"},
-                provider="Scopus",
-            )
-        except requests.HTTPError as exc:
-            status = getattr(exc.response, "status_code", None)
-            if status in (400, 403) and cursor == "*":
-                cursor_ok = False
-                warnings.append(
-                    f"Scopus cursor pagination returned HTTP {status}; switched to "
-                    "subject-area partitioning with offset pagination."
-                )
-                break
-            raise
-        root, entries, page_total = parse_page(response)
-        if total_reported is None:
-            total_reported = page_total
-        add_entries(entries)
-        cursor_data = root.get("cursor") or {}
-        next_cursor = cursor_data.get("@next") if isinstance(cursor_data, dict) else None
-        if not entries or not next_cursor or next_cursor == cursor:
-            break
-        cursor = next_cursor
-        time.sleep(0.25)
+    results = getattr(search, "results", None) or []
+    records, seen_dois = [], set()
+    for item in results:
+        if not isinstance(item, dict):
+            continue
+        doi = _clean_doi(item.get("prism:doi") or item.get("doi"))
+        title = item.get("dc:title") or item.get("title")
+        if not doi or not title or doi.lower() in seen_dois:
+            continue
+        seen_dois.add(doi.lower())
+        cover = item.get("prism:coverDate") or item.get("coverDate") or ""
+        year_value = int(str(cover)[:4]) if str(cover)[:4].isdigit() else int(year)
+        links = item.get("link") or []
+        landing = None
+        if isinstance(links, list):
+            for link in links:
+                if isinstance(link, dict) and link.get("@ref") in ("scopus", "self"):
+                    landing = link.get("@href")
+                    if link.get("@ref") == "scopus":
+                        break
+        records.append({
+            "doi": doi,
+            "title": str(title).strip(),
+            "year": year_value,
+            "document_type": item.get("subtypeDescription") or item.get("subtype"),
+            "journal": item.get("prism:publicationName"),
+            "publisher": item.get("dc:publisher"),
+            "authors": [item.get("dc:creator")] if item.get("dc:creator") else [],
+            "source": "Scopus",
+            "source_id": item.get("eid") or item.get("dc:identifier"),
+            "landing": landing,
+        })
 
-    if not cursor_ok:
-        subject_areas = [
-            "AGRI", "ARTS", "BIOC", "BUSI", "CENG", "CHEM", "COMP", "DECI",
-            "DENT", "EART", "ECON", "ENER", "ENGI", "ENVI", "HEAL", "IMMU",
-            "MATE", "MATH", "MEDI", "NEUR", "NURS", "PHAR", "PHYS", "PSYC",
-            "SOCI", "VETE", "MULT",
-        ]
-        reported_totals = {}
-        for subject in subject_areas:
-            start, subject_total = 0, None
-            while start < 5000:
-                response = _api_get(
-                    base_url, headers=headers,
-                    params={"query": base_query, "subj": subject,
-                            "count": SCOPUS_PAGE_SIZE, "start": start,
-                            "sort": "-coverDate", "view": "STANDARD"},
-                    provider=f"Scopus ({subject})",
-                )
-                _root, entries, page_total = parse_page(response)
-                if subject_total is None:
-                    subject_total = page_total
-                    reported_totals[subject] = page_total
-                if not entries:
-                    break
-                add_entries(entries)
-                start += len(entries)
-                if len(entries) < SCOPUS_PAGE_SIZE:
-                    break
-                time.sleep(0.2)
-            if subject_total is not None and subject_total > 5000:
-                warnings.append(
-                    f"Scopus subject {subject} reports {subject_total} results; "
-                    "offset pagination can retrieve only 5,000 for this partition. "
-                    "Cursor-enabled API access or narrower query partitions are required."
-                )
-        total_reported = sum(v for v in reported_totals.values() if isinstance(v, int))
-
-    return records, total_reported if total_reported is not None else "unknown", warnings
+    # elsapy exposes the collected result list; its length is the number
+    # returned to this run. Provider totals may not be exposed consistently.
+    return records, len(results), []
 
 def _wos_records(year, limit=None):
     """Retrieve all API-returnable Web of Science Starter records in pages."""
