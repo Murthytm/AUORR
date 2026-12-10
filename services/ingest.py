@@ -80,10 +80,14 @@ def _scopus_records(year, limit=None):
     if not key:
         raise RuntimeError("SCOPUS_API_KEY is missing.")
 
-    client = ElsClient(key)
     inst_token = _secret("SCOPUS_INST_TOKEN")
-    if inst_token:
-        client.inst_token = inst_token
+    # elsapy's default constructor tries to create ./data with mkdir()
+    # without exist_ok=True. Streamlit projects commonly already contain
+    # this directory, which otherwise raises [Errno 17] File exists.
+    # Use the existing project directory as its local data path; AUORR
+    # consumes API results in memory and does not need an elsapy cache folder.
+    client = ElsClient(key, inst_token=inst_token or None, num_res=25, local_dir=".")
+
 
     query = f"PUBYEAR = {int(year)} AND OPENACCESS(1)"
     search = ElsSearch(query, "scopus")
