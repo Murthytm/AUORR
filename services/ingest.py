@@ -13,7 +13,7 @@ import requests
 from database import get_connection
 from services.api_clients import _secret, _response_summary
 
-SCOPUS_PAGE_SIZE = 25
+SCOPUS_PAGE_SIZE = 200
 WOS_PAGE_SIZE = 50
 UNPAYWALL_URL = "https://api.unpaywall.org/v2/"
 
@@ -67,52 +67,17 @@ def _clean_doi(value):
 
 
 def _scopus_records(year, limit=None):
-    """Retrieve all Scopus records using Elsevier cursor-based deep pagination.
-
-    Offset pagination is capped at 5,000 records. Cursor pagination is the
-    supported method for continuing beyond that result window, subject to
-    the API key's entitlement.
-    """
+    """Fetch Scopus OA records; use subject partitions if cursor access is denied."""
     key = _secret("SCOPUS_API_KEY")
     if not key:
         raise RuntimeError("SCOPUS_API_KEY is missing.")
-    records = []
-    seen_dois = set()
-    cursor = "*"
-    total = None
-    page_number = 0
-    while cursor:
-        page_number += 1
-        try:
-            response = _api_get(
-                "https://api.elsevier.com/content/search/scopus",
-                headers={"X-ELS-APIKey": key, "Accept": "application/json"},
-                params={
-                    "query": f"PUBYEAR = {int(year)} AND OPENACCESS(1)",
-                    "count": SCOPUS_PAGE_SIZE,
-                    "cursor": cursor,
-                    "sort": "-coverDate",
-                    "view": "STANDARD",
-                },
-                provider="Scopus",
-            )
-        except requests.HTTPError as exc:
-            if getattr(exc.response, "status_code", None) == 400 and page_number == 1:
-                raise RuntimeError(
-                    "Scopus rejected cursor pagination (HTTP 400). Check whether "
-                    "deep cursor pagination is enabled for this API key/institutional entitlement."
-                ) from exc
-            raise
-        data = _response_summary(response, "Scopus")
-        root = data.get("search-results", {})
-        entries = root.get("entry", []) or []
-        if isinstance(entries, dict):
-            entries = [entries]
-        if total is None:
-            try:
-                total = int(root.get("opensearch:totalResults", 0))
-            except (TypeError, ValueError):
-                total = None
+    base_url = "https://api.elsevier.com/content/search/scopus"
+    headers = {"X-ELS-APIKey": key, "Accept": "application/json"}
+    base_query = f"PUBYEAR = {int(year)} AND OPENACCESS(1)"
+    records, seen_dois, warnings = [], set(), []
+    total_reported = None
+
+    def add_entries(entries):
         for item in entries:
             doi = _clean_doi(item.get("prism:doi"))
             title = item.get("dc:title")
@@ -122,25 +87,97 @@ def _scopus_records(year, limit=None):
             cover = item.get("prism:coverDate") or ""
             year_value = int(cover[:4]) if cover[:4].isdigit() else int(year)
             records.append({
-                "doi": doi,
-                "title": str(title).strip(),
-                "year": year_value,
+                "doi": doi, "title": str(title).strip(), "year": year_value,
                 "document_type": item.get("subtypeDescription") or item.get("subtype"),
                 "journal": item.get("prism:publicationName"),
                 "publisher": item.get("dc:publisher"),
                 "authors": [item.get("dc:creator")] if item.get("dc:creator") else [],
                 "source": "Scopus",
                 "source_id": item.get("eid") or item.get("dc:identifier"),
-                "landing": item.get("link", [{}])[0].get("@href") if isinstance(item.get("link"), list) and item.get("link") else None,
+                "landing": item.get("link", [{}])[0].get("@href")
+                    if isinstance(item.get("link"), list) and item.get("link") else None,
             })
-        cursor_data = root.get("cursor") or data.get("cursor") or {}
+
+    def parse_page(response):
+        data = _response_summary(response, "Scopus")
+        root = data.get("search-results", {})
+        entries = root.get("entry", []) or []
+        if isinstance(entries, dict):
+            entries = [entries]
+        try:
+            total = int(root.get("opensearch:totalResults", 0))
+        except (TypeError, ValueError):
+            total = None
+        return root, entries, total
+
+    cursor, cursor_ok = "*", True
+    while cursor:
+        try:
+            response = _api_get(
+                base_url, headers=headers,
+                params={"query": base_query, "count": SCOPUS_PAGE_SIZE,
+                        "cursor": cursor, "sort": "-coverDate", "view": "STANDARD"},
+                provider="Scopus",
+            )
+        except requests.HTTPError as exc:
+            status = getattr(exc.response, "status_code", None)
+            if status in (400, 403) and cursor == "*":
+                cursor_ok = False
+                warnings.append(
+                    f"Scopus cursor pagination returned HTTP {status}; switched to "
+                    "subject-area partitioning with offset pagination."
+                )
+                break
+            raise
+        root, entries, page_total = parse_page(response)
+        if total_reported is None:
+            total_reported = page_total
+        add_entries(entries)
+        cursor_data = root.get("cursor") or {}
         next_cursor = cursor_data.get("@next") if isinstance(cursor_data, dict) else None
         if not entries or not next_cursor or next_cursor == cursor:
             break
         cursor = next_cursor
-        # Keep requests comfortably below typical Scopus throttling rates.
-        time.sleep(0.15)
-    return records, total if total is not None else "unknown"
+        time.sleep(0.25)
+
+    if not cursor_ok:
+        subject_areas = [
+            "AGRI", "ARTS", "BIOC", "BUSI", "CENG", "CHEM", "COMP", "DECI",
+            "DENT", "EART", "ECON", "ENER", "ENGI", "ENVI", "HEAL", "IMMU",
+            "MATE", "MATH", "MEDI", "NEUR", "NURS", "PHAR", "PHYS", "PSYC",
+            "SOCI", "VETE", "MULT",
+        ]
+        reported_totals = {}
+        for subject in subject_areas:
+            start, subject_total = 0, None
+            while start < 5000:
+                response = _api_get(
+                    base_url, headers=headers,
+                    params={"query": base_query, "subj": subject,
+                            "count": SCOPUS_PAGE_SIZE, "start": start,
+                            "sort": "-coverDate", "view": "STANDARD"},
+                    provider=f"Scopus ({subject})",
+                )
+                _root, entries, page_total = parse_page(response)
+                if subject_total is None:
+                    subject_total = page_total
+                    reported_totals[subject] = page_total
+                if not entries:
+                    break
+                add_entries(entries)
+                start += len(entries)
+                if len(entries) < SCOPUS_PAGE_SIZE:
+                    break
+                time.sleep(0.2)
+            if subject_total is not None and subject_total > 5000:
+                warnings.append(
+                    f"Scopus subject {subject} reports {subject_total} results; "
+                    "offset pagination can retrieve only 5,000 for this partition. "
+                    "Cursor-enabled API access or narrower query partitions are required."
+                )
+        total_reported = sum(v for v in reported_totals.values() if isinstance(v, int))
+
+    return records, total_reported if total_reported is not None else "unknown", warnings
 
 def _wos_records(year, limit=None):
     """Retrieve all API-returnable Web of Science Starter records in pages."""
@@ -344,9 +381,13 @@ def run_pilot(year=2025, limit=None):
                         (provider, f"AUORR year-wide indexing for publication year {year}; all API-returnable records"),
                     )
                     log_id = cur.fetchone()["id"]
-            records, total = fetcher(year, limit)
+            fetched = fetcher(year, limit)
+            records, total = fetched[0], fetched[1]
+            fetch_warnings = fetched[2] if len(fetched) > 2 else []
             summary[provider]["seen"] = len(records)
             summary[provider]["api_total"] = total
+            if fetch_warnings:
+                summary[provider]["errors"].extend(fetch_warnings)
             added = 0
             for record in records:
                 try:
@@ -364,9 +405,12 @@ def run_pilot(year=2025, limit=None):
                     cur.execute(
                         """
                         UPDATE sync_logs SET finished_at=NOW(),records_seen=%s,
-                            records_added=%s,status='completed',message=%s WHERE id=%s
+                            records_added=%s,status=%s,message=%s WHERE id=%s
                         """,
-                        (len(records),added,f"API total: {total}; OA-confirmed records saved/updated: {added}",log_id),
+                        (len(records),added,"partial" if fetch_warnings else "completed",
+                         (f"API total: {total}; partial harvest warnings: " + " | ".join(fetch_warnings))[:2000]
+                         if fetch_warnings else
+                         f"API total: {total}; OA-confirmed records saved/updated: {added}",log_id),
                     )
         except Exception as exc:
             summary[provider]["errors"].append(str(exc))
