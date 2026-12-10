@@ -46,7 +46,7 @@ def _api_get(url, *, headers, params, provider, timeout=60, max_retries=5):
                 reset_note = f" API quota reset in approximately {delay} seconds." if delay > 300 else ""
                 raise RuntimeError(
                     f"{provider}: HTTP 429 rate/quota limit. Paused after {attempt + 1} attempts."
-                    f"{reset_note} Resume later; do not restart repeatedly."
+                    f"{reset_note} Wait until the provider quota reset window before retrying."
                 )
             time.sleep(delay)
             continue
