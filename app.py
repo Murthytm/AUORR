@@ -243,7 +243,7 @@ def search_articles(query="", indexing=None, oa_type=None, year_from=None, year_
                             OR COALESCE(ol.license,'') ILIKE %s OR ol.url ILIKE %s
                             OR COALESCE(ol.evidence_source,'') ILIKE %s))
         )""")
-        params.extend([term] * 21)
+        params.extend([term] * 22)
     for value, column in [(subject, "subject"), (journal, "journal"), (publisher, "publisher")]:
         if value.strip():
             conditions.append(f"COALESCE(a.{column},'') ILIKE %s")
@@ -493,7 +493,9 @@ def render_result_card(number, item):
 
         with st.expander("Article details"):
             st.write("**Abstract**")
-            st.write(item.get("abstract") or "Abstract not available.")
+            st.write(item.get("abstract") or "Abstract not supplied by the source API.")
+            st.write("**Author keywords**")
+            st.write(item.get("keywords") or "Author keywords not available from the source API.")
             c1, c2 = st.columns(2)
             with c1:
                 st.write(f"**Document type:** {item.get('document_type') or 'Not supplied'}")
