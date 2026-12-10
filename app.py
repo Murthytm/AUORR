@@ -228,7 +228,7 @@ def search_articles(query="", indexing=None, oa_type=None, year_from=None, year_
         term = f"%{query.strip()}%"
         conditions.append("""(
             a.title ILIKE %s OR COALESCE(a.abstract,'') ILIKE %s
-            OR COALESCE(a.doi,'') ILIKE %s OR COALESCE(a.subject,'') ILIKE %s
+            OR COALESCE(a.keywords,'') ILIKE %s OR COALESCE(a.doi,'') ILIKE %s OR COALESCE(a.subject,'') ILIKE %s
             OR COALESCE(a.journal,'') ILIKE %s OR COALESCE(a.publisher,'') ILIKE %s
             OR COALESCE(a.document_type,'') ILIKE %s OR COALESCE(a.oa_status,'') ILIKE %s
             OR COALESCE(a.oa_license,'') ILIKE %s OR COALESCE(a.landing_page_url,'') ILIKE %s
