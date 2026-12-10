@@ -6,6 +6,8 @@ a positive Unpaywall OA location. No PDF body is fetched or stored.
 """
 from datetime import datetime, timezone
 import re
+import time
+from email.utils import parsedate_to_datetime
 import requests
 
 from database import get_connection
@@ -14,6 +16,46 @@ from services.api_clients import _secret, _response_summary
 SCOPUS_PAGE_SIZE = 25
 WOS_PAGE_SIZE = 50
 UNPAYWALL_URL = "https://api.unpaywall.org/v2/"
+
+
+def _api_get(url, *, headers, params, provider, timeout=60, max_retries=5):
+    """GET an API page with bounded handling for throttling and transient errors."""
+    for attempt in range(max_retries + 1):
+        response = requests.get(url, headers=headers, params=params, timeout=timeout)
+        if response.status_code == 429:
+            retry_after = response.headers.get("Retry-After")
+            reset_at = response.headers.get("X-RateLimit-Reset")
+            delay = None
+            if retry_after:
+                try:
+                    delay = max(1, int(float(retry_after)))
+                except ValueError:
+                    try:
+                        delay = max(1, int((parsedate_to_datetime(retry_after) -
+                                           datetime.now(timezone.utc)).total_seconds()))
+                    except Exception:
+                        delay = None
+            if delay is None and reset_at:
+                try:
+                    delay = max(1, int(float(reset_at) - time.time()))
+                except ValueError:
+                    delay = None
+            if delay is None:
+                delay = min(120, 5 * (2 ** attempt))
+            if attempt >= max_retries or delay > 300:
+                reset_note = f" API quota reset in approximately {delay} seconds." if delay > 300 else ""
+                raise RuntimeError(
+                    f"{provider}: HTTP 429 rate/quota limit. Paused after {attempt + 1} attempts."
+                    f"{reset_note} Resume later; do not restart repeatedly."
+                )
+            time.sleep(delay)
+            continue
+        if response.status_code in (500, 502, 503, 504) and attempt < max_retries:
+            time.sleep(min(60, 2 ** attempt))
+            continue
+        response.raise_for_status()
+        return response
+    raise RuntimeError(f"{provider}: request retry limit reached.")
 
 
 def _clean_doi(value):
@@ -25,26 +67,42 @@ def _clean_doi(value):
 
 
 def _scopus_records(year, limit=None):
-    """Retrieve all API-returnable Scopus records for a year in pages."""
+    """Retrieve all Scopus records using Elsevier cursor-based deep pagination.
+
+    Offset pagination is capped at 5,000 records. Cursor pagination is the
+    supported method for continuing beyond that result window, subject to
+    the API key's entitlement.
+    """
     key = _secret("SCOPUS_API_KEY")
     if not key:
         raise RuntimeError("SCOPUS_API_KEY is missing.")
     records = []
-    start = 0
+    seen_dois = set()
+    cursor = "*"
     total = None
-    while True:
-        response = requests.get(
-            "https://api.elsevier.com/content/search/scopus",
-            headers={"X-ELS-APIKey": key, "Accept": "application/json"},
-            params={
-                "query": f"PUBYEAR = {int(year)} AND OPENACCESS(1)",
-                "count": SCOPUS_PAGE_SIZE,
-                "start": start,
-                "sort": "-coverDate",
-                "view": "STANDARD",
-            },
-            timeout=60,
-        )
+    page_number = 0
+    while cursor:
+        page_number += 1
+        try:
+            response = _api_get(
+                "https://api.elsevier.com/content/search/scopus",
+                headers={"X-ELS-APIKey": key, "Accept": "application/json"},
+                params={
+                    "query": f"PUBYEAR = {int(year)} AND OPENACCESS(1)",
+                    "count": SCOPUS_PAGE_SIZE,
+                    "cursor": cursor,
+                    "sort": "-coverDate",
+                    "view": "STANDARD",
+                },
+                provider="Scopus",
+            )
+        except requests.HTTPError as exc:
+            if getattr(exc.response, "status_code", None) == 400 and page_number == 1:
+                raise RuntimeError(
+                    "Scopus rejected cursor pagination (HTTP 400). Check whether "
+                    "deep cursor pagination is enabled for this API key/institutional entitlement."
+                ) from exc
+            raise
         data = _response_summary(response, "Scopus")
         root = data.get("search-results", {})
         entries = root.get("entry", []) or []
@@ -55,13 +113,12 @@ def _scopus_records(year, limit=None):
                 total = int(root.get("opensearch:totalResults", 0))
             except (TypeError, ValueError):
                 total = None
-        if not entries:
-            break
         for item in entries:
             doi = _clean_doi(item.get("prism:doi"))
             title = item.get("dc:title")
-            if not doi or not title:
+            if not doi or not title or doi.lower() in seen_dois:
                 continue
+            seen_dois.add(doi.lower())
             cover = item.get("prism:coverDate") or ""
             year_value = int(cover[:4]) if cover[:4].isdigit() else int(year)
             records.append({
@@ -76,9 +133,13 @@ def _scopus_records(year, limit=None):
                 "source_id": item.get("eid") or item.get("dc:identifier"),
                 "landing": item.get("link", [{}])[0].get("@href") if isinstance(item.get("link"), list) and item.get("link") else None,
             })
-        start += len(entries)
-        if len(entries) < SCOPUS_PAGE_SIZE or (total is not None and start >= total):
+        cursor_data = root.get("cursor") or data.get("cursor") or {}
+        next_cursor = cursor_data.get("@next") if isinstance(cursor_data, dict) else None
+        if not entries or not next_cursor or next_cursor == cursor:
             break
+        cursor = next_cursor
+        # Keep requests comfortably below typical Scopus throttling rates.
+        time.sleep(0.15)
     return records, total if total is not None else "unknown"
 
 def _wos_records(year, limit=None):
@@ -90,11 +151,11 @@ def _wos_records(year, limit=None):
     page = 1
     total = None
     while True:
-        response = requests.get(
+        response = _api_get(
             "https://api.clarivate.com/apis/wos-starter/v1/documents",
             headers={"X-ApiKey": key, "Accept": "application/json"},
             params={"q": f"PY={int(year)}", "db": "WOS", "limit": WOS_PAGE_SIZE, "page": page},
-            timeout=60,
+            provider="Web of Science",
         )
         data = _response_summary(response, "Web of Science")
         hits = data.get("hits", []) or []
@@ -145,6 +206,8 @@ def _wos_records(year, limit=None):
         if len(hits) < WOS_PAGE_SIZE or (total is not None and page * WOS_PAGE_SIZE >= total):
             break
         page += 1
+        # Avoid exhausting the Starter API's request-rate allowance.
+        time.sleep(0.5)
     return records, total if total is not None else "unknown"
 
 def _unpaywall(doi):
