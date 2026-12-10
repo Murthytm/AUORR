@@ -214,44 +214,107 @@ button[data-baseweb="tab"]{font-weight:600;}
   div[data-testid="stForm"]{margin-left:14px;margin-right:14px;padding:20px 16px!important;}
 }
 
-/* Streamlit light/dark theme compatibility */
-:root{
- --au-bg:var(--background-color,#f3f6fb);
- --au-card:var(--secondary-background-color,#fff);
- --au-ink:var(--text-color,#1d2433);
- --au-body:var(--text-color,#3b4455);
- --au-muted:color-mix(in srgb,var(--text-color,#6b7487) 68%,transparent);
- --au-line:color-mix(in srgb,var(--text-color,#6b7487) 20%,transparent);
-}
-div[data-testid="stAppViewContainer"]{background:var(--background-color,var(--au-bg))!important;color:var(--text-color,var(--au-body))!important;}
-div[data-testid="stForm"],.au-feature,.au-result-count,div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{
- background:var(--secondary-background-color,var(--au-card))!important;color:var(--text-color,var(--au-ink))!important;border-color:var(--au-line)!important;
-}
-div[data-testid="stTextInput"] input,div[data-testid="stTextArea"] textarea,div[data-testid="stNumberInput"] input,
-div[data-testid="stSelectbox"] [data-baseweb="select"]>div,div[data-testid="stMultiSelect"] [data-baseweb="select"]>div{
- background:var(--secondary-background-color,var(--au-card))!important;color:var(--text-color,var(--au-ink))!important;border-color:var(--au-line)!important;
-}
-.stApp p,.stApp li,.stApp label,.stApp [data-testid="stMarkdownContainer"]{color:var(--text-color,var(--au-body));}
-.au-page-title,.result-title,.au-feature h3,.au-library-copy h2,.au-library-kicker,.au-result-count b{color:var(--text-color,var(--au-ink));}
-.au-library-banner{background:var(--secondary-background-color,var(--au-card));border-color:var(--au-line);}
-.au-library-copy p,.au-feature p,.result-authors{color:var(--text-color,var(--au-body));}
-div[data-testid="stExpander"] summary,div[data-testid="stTabs"] button{color:var(--text-color)!important;}
-.stButton>button[kind="secondary"]{color:var(--text-color)!important;border-color:var(--au-line)!important;background:var(--secondary-background-color)!important;}
-.au-btn{background:var(--secondary-background-color);color:var(--text-color)!important;border-color:var(--au-line);}
-.au-btn:hover{background:var(--background-color);}
-.au-trust{color:var(--text-color);}
-.au-admin-title{color:var(--text-color)!important;}
-div[data-testid="stMetric"]{background:var(--secondary-background-color)!important;color:var(--text-color)!important;border-color:var(--au-line)!important;}
-div[data-testid="stDataFrame"],div[data-testid="stTable"]{border-color:var(--au-line)!important;}
-.au-hero p{color:rgba(255,255,255,.88)!important;}
-.au-hero h1{color:#fff!important;}
-.au-hero .au-eyebrow{color:var(--au-gold)!important;}
-.au-navbar{color:#fff!important;}
-.au-footer,.au-footer p,.au-footer span,.au-footer a{color:rgba(255,255,255,.86)!important;}
-.au-footer h4,.au-footer h5{color:#fff!important;}
-
 </style>
 """, unsafe_allow_html=True)
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Light / dark theme
+# ──────────────────────────────────────────────────────────────────────────────
+def current_theme():
+    """?theme= in the URL wins; otherwise follow the visitor's Streamlit/device theme."""
+    chosen = st.query_params.get("theme")
+    if chosen in ("light", "dark"):
+        return chosen
+    detected = getattr(getattr(st, "context", None), "theme", None)
+    return "dark" if getattr(detected, "type", None) == "dark" else "light"
+
+
+PALETTES = {
+    "light": dict(bg="#f3f6fb", card="#ffffff", field="#ffffff", ink="#1d2433", body="#3b4455",
+                  muted="#626b7f", line="#dbe2ee", accent="#1d3a73", hover="#eef3fb", panel="#e3ebf7",
+                  scopus_bg="#fdf0e1", scopus="#9a4d00", wos_bg="#e8f0fb", wos="#1f4e8c",
+                  oa_bg="#e6f4ed", oa="#17694a", year_bg="#eceff5", year="#4f5a70"),
+    "dark": dict(bg="#0d1220", card="#161d2e", field="#1d263b", ink="#eef1f8", body="#c9d1e1",
+                 muted="#98a3ba", line="#2c3852", accent="#9dbbf5", hover="#222d45", panel="#131a2a",
+                 scopus_bg="#3a2a14", scopus="#f6b870", wos_bg="#1a2c4d", wos="#a9c7ff",
+                 oa_bg="#123226", oa="#82d8ae", year_bg="#252e43", year="#c3cbdc"),
+}
+
+THEME_CSS = """
+.stApp,div[data-testid="stAppViewContainer"]{background:var(--t-bg)!important;color:var(--t-body);}
+.stApp [data-testid="stMarkdownContainer"],.stApp [data-testid="stMarkdownContainer"] p,.stApp li,.stApp label p{color:var(--t-body);}
+.stApp h1,.stApp h2,.stApp h3,.au-page-title,.au-admin-title,.result-title,.au-result-count b,.au-library-kicker{color:var(--t-accent)!important;}
+.au-feature h3,.au-library-copy h2,.result-authors,.au-result-count,.au-trust,div[data-testid="stMetricValue"]{color:var(--t-ink)!important;}
+.au-crumb,.result-no,.result-meta,.au-section .lead,div[data-testid="stCaptionContainer"] p{color:var(--t-muted)!important;}
+div[data-testid="stForm"],.au-feature,.au-result-count,div[data-testid="stMetric"],.au-library-banner,
+div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"],div[data-testid="stExpander"] details{
+  background:var(--t-card)!important;border-color:var(--t-line)!important;}
+div[data-testid="stExpander"] summary,div[data-testid="stExpander"] summary p{color:var(--t-ink)!important;}
+.stApp [data-baseweb="input"],.stApp [data-baseweb="base-input"],.stApp [data-baseweb="select"]>div,.stApp input,.stApp textarea{
+  background:var(--t-field)!important;color:var(--t-ink)!important;-webkit-text-fill-color:var(--t-ink);border-color:var(--t-line)!important;}
+.stApp input::placeholder{color:var(--t-muted)!important;-webkit-text-fill-color:var(--t-muted);}
+.stApp [data-baseweb="select"] div,.stApp [data-baseweb="select"] svg{color:var(--t-ink);}
+div[data-baseweb="popover"]>div,div[data-baseweb="popover"] ul,div[data-baseweb="popover"] li{background:var(--t-field)!important;color:var(--t-ink)!important;}
+div[data-baseweb="popover"] li:hover{background:var(--t-hover)!important;}
+.stApp button[kind="secondary"]{background:var(--t-card)!important;border:1.5px solid var(--t-line)!important;}
+.stApp button[kind="secondary"]:hover{background:var(--t-hover)!important;border-color:var(--t-accent)!important;}
+.stApp button[kind="secondary"] p{color:var(--t-ink)!important;}
+.stApp button[kind^="primary"] p{color:#fff!important;}
+.stApp button[data-baseweb="tab"] p{color:var(--t-ink);}
+.au-btn{background:var(--t-card);border-color:var(--t-accent);color:var(--t-accent)!important;}
+.au-btn:hover{background:var(--t-hover);}
+.au-btn.solid{background:#2a4f96;border-color:#2a4f96;color:#fff!important;}
+.au-btn.muted{border-color:var(--t-line);color:var(--t-muted)!important;}
+.pill.scopus{background:var(--t-scopus_bg);color:var(--t-scopus);}
+.pill.wos{background:var(--t-wos_bg);color:var(--t-wos);}
+.pill.oa{background:var(--t-oa_bg);color:var(--t-oa);}
+.pill.year{background:var(--t-year_bg);color:var(--t-year);}
+div[data-testid="stColumn"]:has(.au-filter-marker),div[data-testid="column"]:has(.au-filter-marker){background:var(--t-panel);border-color:var(--t-line);}
+
+/* Hero text stays white in both themes (it sits on a dark image) */
+.stApp .au-hero h1{color:#fff!important;}
+.stApp .au-hero h1 em,.stApp .au-eyebrow{color:var(--au-gold)!important;}
+.stApp .au-hero p{color:rgba(255,255,255,.9)!important;}
+.stApp .st-key-au_hero div[data-testid="stRadio"] label p{color:#fff!important;}
+.stApp .au-footer div{color:rgba(255,255,255,.9)!important;}
+
+/* ── Header buttons ── */
+.st-key-au_header{position:relative;gap:0!important;}
+.st-key-au_nav{position:absolute;right:max(28px,calc((100% - 1184px)/2));top:50%;transform:translateY(-50%);
+  width:auto!important;display:flex;flex-direction:row!important;gap:10px!important;z-index:20;}
+.st-key-au_nav>div{width:auto!important;}
+.stApp .st-key-au_nav button{background:rgba(255,255,255,.12)!important;border:1.5px solid rgba(255,255,255,.7)!important;
+  border-radius:999px!important;padding:8px 18px;white-space:nowrap;}
+.stApp .st-key-au_nav button p{color:#fff!important;font-weight:600;font-size:13px;}
+.stApp .st-key-au_nav button:hover{background:var(--au-gold)!important;border-color:var(--au-gold)!important;}
+.stApp .st-key-au_nav button:hover p{color:var(--au-darker)!important;}
+.au-navbar .au-wrap{padding-right:340px;}
+@media(max-width:900px){
+  .au-navbar .au-wrap{padding-right:28px;}
+  .st-key-au_nav{position:static;transform:none;width:100%!important;justify-content:flex-end;padding:10px 16px;background:var(--au-deep);}
+}
+
+/* Only the home search form overlaps upward; other forms sit normally */
+.stApp div[data-testid="stForm"]{margin-top:0;}
+.stApp [data-baseweb="select"]>div,.stApp [data-baseweb="select"]>div>div,.stApp [data-baseweb="input"],.stApp [data-baseweb="input"]>div,
+.stApp [data-testid="stTextInputRootElement"],.stApp [data-testid="stTextInput"] button{background:var(--t-field)!important;border-color:var(--t-line)!important;}
+.stApp [data-testid="stTextInput"] button svg{color:var(--t-ink)!important;fill:var(--t-ink);}
+.stApp [data-testid="stMultiSelect"] [data-baseweb="select"] div:not([data-baseweb="tag"]):not([data-baseweb="tag"] *),
+.stApp [data-testid="stSelectbox"] [data-baseweb="select"] div{background-color:var(--t-field);border-color:var(--t-line);color:var(--t-ink);}
+
+/* Newer Streamlit dropdowns (react-aria) */
+.stApp .react-aria-ComboBox>div,.stApp [data-testid="stSelectbox"] .react-aria-ComboBox>div,.stApp .react-aria-Select>button{
+  background:var(--t-field)!important;border-color:var(--t-line)!important;color:var(--t-ink);}
+.stApp .react-aria-ComboBox input{border:0!important;}
+.stApp .react-aria-ComboBox svg{color:var(--t-ink);}
+.react-aria-Popover,.react-aria-Popover div,[role="listbox"],[role="option"]{background-color:var(--t-field)!important;color:var(--t-ink)!important;}
+"""
+
+
+def apply_theme(mode):
+    tokens = "".join(f"--t-{name}:{value};" for name, value in PALETTES[mode].items())
+    st.markdown(f"<style>:root{{{tokens}color-scheme:{mode};}}{THEME_CSS}</style>", unsafe_allow_html=True)
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -362,17 +425,25 @@ def cached_public_stats():
 # ──────────────────────────────────────────────────────────────────────────────
 # Shared layout pieces
 # ──────────────────────────────────────────────────────────────────────────────
-def render_header():
+def render_header(view, mode):
     crest = f'<img class="au-crest" src="{AU_LOGO_URI}" alt="Alliance University logo">' if AU_LOGO_URI else ""
-    st.markdown(f"""
+    with st.container(key="au_header"):
+        st.markdown(f"""
       <div class="au-topline"></div>
       <div class="au-navbar" style="background:linear-gradient(135deg,var(--au-maroon),var(--au-deep));"><div class="au-wrap">
         {crest}
         <div class="au-portal"><b>Open Access Scholarly Research Publications</b>
           <span>Alliance University · Central Library</span></div>
-        <a class="au-login" href="?view=admin" target="_self">Admin login</a>
       </div></div>
     """, unsafe_allow_html=True)
+        with st.container(key="au_nav"):
+            if st.button("☀️ Light" if mode == "dark" else "🌙 Dark", key="theme_toggle"):
+                st.query_params["theme"] = "light" if mode == "dark" else "dark"
+                st.rerun()
+            target, label = ("home", "🏠 Discovery portal") if view == "admin" else ("admin", "🔐 Admin login")
+            if st.button(label, key="nav_switch"):
+                st.query_params["view"] = target
+                st.rerun()
 
 
 def render_footer():
@@ -577,7 +648,9 @@ def render_result_card(number, item):
 # Routing
 # ──────────────────────────────────────────────────────────────────────────────
 view = st.query_params.get("view", "home")
-render_header()
+theme_mode = current_theme()
+apply_theme(theme_mode)
+render_header(view, theme_mode)
 
 # ── Admin ──
 if view == "admin":
