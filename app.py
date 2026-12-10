@@ -55,7 +55,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 if stats_html:
-    st.markdown(f'<div class="au-stats au-stats-below">{stats_html.replace("<div class=\'au-stats\'>","").replace("</div>","",1)}</div>', unsafe_allow_html=True)
+    st.markdown(stats_html.replace('class="au-stats"', 'class="au-stats au-stats-below"'), unsafe_allow_html=True)
 
 PLE & TOPIC")
             adv_author = st.text_input("Author")
