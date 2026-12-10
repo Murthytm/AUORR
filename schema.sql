@@ -66,3 +66,5 @@ CREATE TABLE IF NOT EXISTS sync_logs (
 CREATE INDEX IF NOT EXISTS idx_articles_year ON articles(publication_year);
 CREATE INDEX IF NOT EXISTS idx_articles_title ON articles USING GIN (to_tsvector('english', title));
 CREATE INDEX IF NOT EXISTS idx_indexing_database ON article_indexing(database_name);
+
+ALTER TABLE articles ADD COLUMN IF NOT EXISTS keywords TEXT;
