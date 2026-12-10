@@ -50,6 +50,30 @@ def _api_get(url, *, headers, params, provider, timeout=60, max_retries=5):
                 )
             time.sleep(delay)
             continue
+        if response.status_code == 401:
+            if provider == "Scopus":
+                raise RuntimeError(
+                    "Scopus authentication failed (HTTP 401). AUORR sent the SCOPUS_API_KEY "
+                    "configured in Streamlit Secrets, but Elsevier rejected it. Check that "
+                    "SCOPUS_API_KEY contains an active Elsevier Developer Portal API key "
+                    "(not a Clarivate/Web of Science key), with no surrounding quotes or spaces. "
+                    "If the key was regenerated, replace the old secret and redeploy. "
+                    "Do not share the key in chat or in a URL."
+                )
+            if provider == "Web of Science":
+                raise RuntimeError(
+                    "Web of Science authentication failed (HTTP 401). Clarivate rejected "
+                    "the WOS_API_KEY configured in Streamlit Secrets. Verify the active "
+                    "Clarivate key and update the secret if it was regenerated."
+                )
+            raise RuntimeError(f"{provider}: authentication failed (HTTP 401); check the configured API key.")
+        if response.status_code == 403:
+            raise RuntimeError(
+                f"{provider}: access denied (HTTP 403). The API key may be valid, but the "
+                "API product, institutional subscription, IP-based access, or institutional "
+                "token entitlement may not permit this request. Contact the provider/API "
+                "administrator; changing the page size will not fix an entitlement denial."
+            )
         if response.status_code in (500, 502, 503, 504) and attempt < max_retries:
             time.sleep(min(60, 2 ** attempt))
             continue
