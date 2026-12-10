@@ -240,6 +240,16 @@ div[data-testid="stExpander"] summary,div[data-testid="stTabs"] button{color:var
 .au-btn{background:var(--secondary-background-color);color:var(--text-color)!important;border-color:var(--au-line);}
 .au-btn:hover{background:var(--background-color);}
 .au-trust{color:var(--text-color);}
+.au-admin-title{color:var(--text-color)!important;}
+div[data-testid="stMetric"]{background:var(--secondary-background-color)!important;color:var(--text-color)!important;border-color:var(--au-line)!important;}
+div[data-testid="stDataFrame"],div[data-testid="stTable"]{border-color:var(--au-line)!important;}
+.au-hero p{color:rgba(255,255,255,.88)!important;}
+.au-hero h1{color:#fff!important;}
+.au-hero .au-eyebrow{color:var(--au-gold)!important;}
+.au-navbar{color:#fff!important;}
+.au-footer,.au-footer p,.au-footer span,.au-footer a{color:rgba(255,255,255,.86)!important;}
+.au-footer h4,.au-footer h5{color:#fff!important;}
+
 </style>
 """, unsafe_allow_html=True)
 
