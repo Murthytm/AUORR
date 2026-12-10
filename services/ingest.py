@@ -66,150 +66,235 @@ def _clean_doi(value):
     return value.strip().rstrip(" .")
 
 
-def _scopus_records(year, limit=None):
-    """Fetch Scopus records through elsapy, using its 25-record page retrieval."""
-    try:
-        from elsapy.elsclient import ElsClient
-        from elsapy.elssearch import ElsSearch
-    except ImportError as exc:
-        raise RuntimeError(
-            "The elsapy package is not installed. Add elsapy to requirements.txt and redeploy."
-        ) from exc
+def _as_text(value):
+    """Flatten common API text/list structures without inventing values."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value.strip() or None
+    if isinstance(value, (int, float)):
+        return str(value)
+    if isinstance(value, dict):
+        for key in ("value", "content", "text", "displayName", "authname", "surname"):
+            if value.get(key):
+                return _as_text(value[key])
+        return None
+    if isinstance(value, list):
+        parts = [_as_text(v) for v in value]
+        parts = [v for v in parts if v]
+        return "; ".join(dict.fromkeys(parts)) or None
+    return str(value).strip() or None
 
+
+def _scopus_records(year, limit=None):
+    """Fetch Alliance University Scopus records in 25-result pages.
+
+    COMPLETE view supplies abstract text and author keywords when permitted
+    by the Scopus API entitlement. The provider's own result-window limit is
+    respected and reported; AUORR does not impose a 25-record total cap.
+    """
     key = _secret("SCOPUS_API_KEY")
     if not key:
         raise RuntimeError("SCOPUS_API_KEY is missing.")
-
     inst_token = _secret("SCOPUS_INST_TOKEN")
-    # elsapy's default constructor tries to create ./data with mkdir()
-    # without exist_ok=True. Streamlit projects commonly already contain
-    # this directory, which otherwise raises [Errno 17] File exists.
-    # Use the existing project directory as its local data path; AUORR
-    # consumes API results in memory and does not need an elsapy cache folder.
-    client = ElsClient(key, inst_token=inst_token or None, num_res=25, local_dir=".")
+    headers = {"X-ELS-APIKey": key, "Accept": "application/json"}
+    if inst_token:
+        headers["X-ELS-Insttoken"] = inst_token
 
+    # Alliance University Scopus Affiliation ID; do not broaden to all Scopus.
+    query = f"AF-ID(60268758) AND PUBYEAR = {int(year)}"
+    records, warnings, seen_dois = [], [], set()
+    start_at, total = 0, None
+    while True:
+        try:
+            response = _api_get(
+                "https://api.elsevier.com/content/search/scopus",
+                headers=headers,
+                params={
+                    "query": query,
+                    "view": "COMPLETE",
+                    "count": SCOPUS_PAGE_SIZE,
+                    "start": start_at,
+                },
+                provider="Scopus",
+                timeout=90,
+            )
+        except requests.HTTPError as exc:
+            status = getattr(exc.response, "status_code", None)
+            if status == 400 and start_at > 0:
+                warnings.append(
+                    f"Scopus stopped at offset {start_at}: the API result-window limit "
+                    "was reached. Remaining records require an authorised Scopus "
+                    "retrieval route or a narrower supported query."
+                )
+                break
+            raise
+        data = _response_summary(response, "Scopus")
+        search_data = data.get("search-results", {})
+        entries = search_data.get("entry", []) or []
+        if isinstance(entries, dict):
+            entries = [entries]
+        if total is None:
+            try:
+                total = int(search_data.get("opensearch:totalResults", 0))
+            except (TypeError, ValueError):
+                total = None
+        if not entries:
+            break
 
-    query = f"PUBYEAR = {int(year)} AND OPENACCESS(1)"
-    search = ElsSearch(query, "scopus")
-    try:
-        # elsapy retrieves Scopus document results in 25-record pages when
-        # get_all=True; this preserves the requested page size without a
-        # separate fixed total-record cap in AUORR.
-        search.execute(client, get_all=True)
-    except Exception as exc:
-        message = str(exc)
-        if "429" in message or "rate" in message.lower() or "quota" in message.lower():
-            raise RuntimeError(
-                "Scopus API rate/quota limit reached while elsapy was retrieving pages. "
-                "Wait for the provider quota window to reset, then retry indexing. "
-                f"Original error: {message}"
-            ) from exc
-        raise RuntimeError(f"Scopus elsapy retrieval failed: {message}") from exc
+        for item in entries:
+            doi = _clean_doi(item.get("prism:doi") or item.get("doi"))
+            title = _as_text(item.get("dc:title") or item.get("title"))
+            if not doi or not title or doi.lower() in seen_dois:
+                continue
+            seen_dois.add(doi.lower())
+            cover = item.get("prism:coverDate") or item.get("coverDate") or ""
+            year_value = int(str(cover)[:4]) if str(cover)[:4].isdigit() else int(year)
 
-    results = getattr(search, "results", None) or []
-    records, seen_dois = [], set()
-    for item in results:
-        if not isinstance(item, dict):
-            continue
-        doi = _clean_doi(item.get("prism:doi") or item.get("doi"))
-        title = item.get("dc:title") or item.get("title")
-        if not doi or not title or doi.lower() in seen_dois:
-            continue
-        seen_dois.add(doi.lower())
-        cover = item.get("prism:coverDate") or item.get("coverDate") or ""
-        year_value = int(str(cover)[:4]) if str(cover)[:4].isdigit() else int(year)
-        links = item.get("link") or []
-        landing = None
-        if isinstance(links, list):
-            for link in links:
-                if isinstance(link, dict) and link.get("@ref") in ("scopus", "self"):
-                    landing = link.get("@href")
-                    if link.get("@ref") == "scopus":
-                        break
-        records.append({
-            "doi": doi,
-            "title": str(title).strip(),
-            "year": year_value,
-            "document_type": item.get("subtypeDescription") or item.get("subtype"),
-            "journal": item.get("prism:publicationName"),
-            "publisher": item.get("dc:publisher"),
-            "authors": [item.get("dc:creator")] if item.get("dc:creator") else [],
-            "source": "Scopus",
-            "source_id": item.get("eid") or item.get("dc:identifier"),
-            "landing": landing,
-        })
+            author_values = item.get("author") or item.get("authors") or []
+            if isinstance(author_values, dict):
+                author_values = author_values.get("author") or [author_values]
+            authors = []
+            if isinstance(author_values, list):
+                for author in author_values:
+                    name = _as_text(author.get("authname") or author.get("ce:indexed-name")
+                                    or author.get("given-name") or author.get("surname")
+                                    if isinstance(author, dict) else author)
+                    if name:
+                        authors.append(name)
+            if not authors and item.get("dc:creator"):
+                authors = [_as_text(item.get("dc:creator"))]
 
-    # elsapy exposes the collected result list; its length is the number
-    # returned to this run. Provider totals may not be exposed consistently.
-    return records, len(results), []
+            links = item.get("link") or []
+            landing = None
+            if isinstance(links, list):
+                for link in links:
+                    if isinstance(link, dict) and link.get("@ref") in ("scopus", "self"):
+                        landing = link.get("@href")
+                        if link.get("@ref") == "scopus":
+                            break
+
+            keyword_value = item.get("authkeywords") or item.get("author-keywords")
+            if isinstance(keyword_value, dict):
+                keyword_value = keyword_value.get("author-keyword") or keyword_value.get("author_keywords")
+            keywords = _as_text(keyword_value)
+            abstract = _as_text(item.get("dc:description") or item.get("description")
+                                or item.get("abstract") or item.get("prism:teaser"))
+
+            records.append({
+                "doi": doi, "title": title, "year": year_value,
+                "document_type": item.get("subtypeDescription") or item.get("subtype"),
+                "journal": item.get("prism:publicationName"),
+                "publisher": item.get("dc:publisher"),
+                "authors": authors, "abstract": abstract, "keywords": keywords,
+                "source": "Scopus",
+                "source_id": item.get("eid") or item.get("dc:identifier"),
+                "landing": landing,
+            })
+
+        start_at += len(entries)
+        if len(entries) < SCOPUS_PAGE_SIZE or (total is not None and start_at >= total):
+            break
+        time.sleep(0.25)
+
+    return records, total if total is not None else len(records), warnings
+
 
 def _wos_records(year, limit=None):
-    """Retrieve all API-returnable Web of Science Starter records in pages."""
+    """Retrieve Alliance University Web of Science Starter records in 25-hit pages.
+
+    Starter returns author keywords but its published Document model does not
+    define an abstract field. We retain an abstract if Clarivate happens to
+    include one, but do not fabricate one when the Starter entitlement omits it.
+    """
     key = _secret("WOS_API_KEY")
     if not key:
         raise RuntimeError("WOS_API_KEY is missing.")
-    records = []
-    page = 1
-    total = None
+    records, page, total = [], 1, None
+    seen_dois = set()
     while True:
         response = _api_get(
             "https://api.clarivate.com/apis/wos-starter/v1/documents",
             headers={"X-ApiKey": key, "Accept": "application/json"},
-            params={"q": f"PY={int(year)}", "db": "WOS", "limit": WOS_PAGE_SIZE, "page": page},
+            params={
+                "q": f'OG=("Alliance University") AND PY={int(year)}',
+                "db": "WOS", "limit": WOS_PAGE_SIZE, "page": page,
+            },
             provider="Web of Science",
         )
         data = _response_summary(response, "Web of Science")
         hits = data.get("hits", []) or []
+        if not isinstance(hits, list):
+            hits = [hits]
+        metadata = data.get("metadata") or {}
         if total is None:
             try:
-                total = int(data.get("metadata", {}).get("total", 0))
+                total = int(metadata.get("total", 0))
             except (TypeError, ValueError):
                 total = None
         if not hits:
             break
+
         for item in hits:
-            doi_value = item.get("doi") or item.get("identifiers", {}).get("doi")
-            doi = _clean_doi(doi_value)
-            title_value = item.get("title") or item.get("titles")
-            if isinstance(title_value, dict):
-                title_value = title_value.get("value") or title_value.get("content")
-            if isinstance(title_value, list):
-                title_value = title_value[0].get("value") if title_value and isinstance(title_value[0], dict) else (title_value[0] if title_value else None)
-            if not doi or not title_value:
+            identifiers = item.get("identifiers") or {}
+            doi = _clean_doi(item.get("doi") or identifiers.get("doi") or identifiers.get("DOI"))
+            title = _as_text(item.get("title"))
+            if not doi or not title or doi.lower() in seen_dois:
                 continue
-            pub_year = item.get("year") or item.get("publicationYear") or year
-            try:
-                pub_year = int(str(pub_year)[:4])
-            except (TypeError, ValueError):
-                pub_year = int(year)
-            source_id = item.get("uid") or item.get("id") or item.get("UT")
-            authors_value = item.get("authors") or []
-            if isinstance(authors_value, dict):
-                authors_value = authors_value.get("authors", [])
+            seen_dois.add(doi.lower())
+
+            names = item.get("names") or {}
+            author_values = item.get("authors") or names.get("authors") or []
+            if isinstance(author_values, dict):
+                author_values = author_values.get("authors") or [author_values]
             authors = []
-            if isinstance(authors_value, list):
-                for author in authors_value:
-                    name = (author.get("displayName") or author.get("wosStandard") or author.get("name")) if isinstance(author, dict) else str(author)
+            if isinstance(author_values, list):
+                for author in author_values:
+                    name = _as_text(
+                        (author.get("display_name") or author.get("wos_standard")
+                         or author.get("displayName") or author.get("wosStandard")
+                         or author.get("full_name") or author.get("name"))
+                        if isinstance(author, dict) else author
+                    )
                     if name:
                         authors.append(name)
+
+            keyword_block = item.get("keywords") or {}
+            keyword_values = (keyword_block.get("author_keywords")
+                              or keyword_block.get("authorKeywords")
+                              if isinstance(keyword_block, dict) else keyword_block)
+            abstract = _as_text(item.get("abstract") or item.get("abstracts"))
+            source = item.get("source") or {}
+            source_title = (source.get("source_title") or source.get("sourceTitle")
+                            if isinstance(source, dict) else source)
+            links = item.get("links") or {}
+            landing = (links.get("record") or links.get("self")
+                       if isinstance(links, dict) else None)
+            publication_date = item.get("publication_date") or item.get("publicationDate")
+            year_value = item.get("year") or item.get("publicationYear") or publication_date or year
+            try:
+                year_value = int(str(year_value)[:4])
+            except (TypeError, ValueError):
+                year_value = int(year)
+
             records.append({
-                "doi": doi,
-                "title": str(title_value).strip(),
-                "year": pub_year,
-                "document_type": item.get("documentType") or (item.get("types", [None])[0] if isinstance(item.get("types"), list) else None),
-                "journal": item.get("source", {}).get("sourceTitle") if isinstance(item.get("source"), dict) else item.get("sourceTitle"),
-                "publisher": item.get("publisher"),
-                "authors": authors,
+                "doi": doi, "title": title, "year": year_value,
+                "document_type": _as_text(item.get("types") or item.get("documentType")),
+                "journal": _as_text(source_title),
+                "publisher": _as_text(item.get("publisher")),
+                "authors": authors, "abstract": abstract,
+                "keywords": _as_text(keyword_values),
                 "source": "Web of Science",
-                "source_id": source_id,
-                "landing": item.get("links", {}).get("record") if isinstance(item.get("links"), dict) else None,
+                "source_id": item.get("uid") or item.get("id") or item.get("UT"),
+                "landing": landing,
             })
+
         if len(hits) < WOS_PAGE_SIZE or (total is not None and page * WOS_PAGE_SIZE >= total):
             break
         page += 1
-        # Avoid exhausting the Starter API's request-rate allowance.
         time.sleep(0.5)
-    return records, total if total is not None else "unknown"
+    return records, total if total is not None else len(records), []
+
 
 def _unpaywall(doi):
     email = _secret("UNPAYWALL_EMAIL")
@@ -260,11 +345,13 @@ def _save_record(record, oa):
             cur.execute(
                 """
                 INSERT INTO articles
-                    (doi,title,publication_year,document_type,journal,publisher,
+                    (doi,title,abstract,keywords,publication_year,document_type,journal,publisher,
                      oa_status,oa_license,landing_page_url,pdf_url,pdf_url_verified)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (doi) DO UPDATE SET
                     title=EXCLUDED.title,
+                    abstract=COALESCE(NULLIF(EXCLUDED.abstract,''),articles.abstract),
+                    keywords=COALESCE(NULLIF(EXCLUDED.keywords,''),articles.keywords),
                     publication_year=COALESCE(EXCLUDED.publication_year,articles.publication_year),
                     document_type=COALESCE(EXCLUDED.document_type,articles.document_type),
                     journal=COALESCE(EXCLUDED.journal,articles.journal),
@@ -277,8 +364,9 @@ def _save_record(record, oa):
                     updated_at=NOW()
                 RETURNING id
                 """,
-                (record["doi"],record["title"],record["year"],record.get("document_type"),
-                 record.get("journal"),record.get("publisher"),oa["status"],oa.get("license"),
+                (record["doi"],record["title"],record.get("abstract"),record.get("keywords"),
+                 record["year"],record.get("document_type"),record.get("journal"),
+                 record.get("publisher"),oa["status"],oa.get("license"),
                  oa.get("landing") or record.get("landing"),oa.get("pdf"),pdf_verified),
             )
             article_id = cur.fetchone()["id"]
