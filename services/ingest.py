@@ -13,8 +13,8 @@ import requests
 from database import get_connection
 from services.api_clients import _secret, _response_summary
 
-SCOPUS_PAGE_SIZE = 200
-WOS_PAGE_SIZE = 50
+SCOPUS_PAGE_SIZE = 25
+WOS_PAGE_SIZE = 25
 UNPAYWALL_URL = "https://api.unpaywall.org/v2/"
 
 
