@@ -213,6 +213,33 @@ button[data-baseweb="tab"]{font-weight:600;}
   
   div[data-testid="stForm"]{margin-left:14px;margin-right:14px;padding:20px 16px!important;}
 }
+
+/* Streamlit light/dark theme compatibility */
+:root{
+ --au-bg:var(--background-color,#f3f6fb);
+ --au-card:var(--secondary-background-color,#fff);
+ --au-ink:var(--text-color,#1d2433);
+ --au-body:var(--text-color,#3b4455);
+ --au-muted:color-mix(in srgb,var(--text-color,#6b7487) 68%,transparent);
+ --au-line:color-mix(in srgb,var(--text-color,#6b7487) 20%,transparent);
+}
+div[data-testid="stAppViewContainer"]{background:var(--background-color,var(--au-bg))!important;color:var(--text-color,var(--au-body))!important;}
+div[data-testid="stForm"],.au-feature,.au-result-count,div[data-testid="stVerticalBlockBorderWrapper"],div[data-testid="stExpander"]{
+ background:var(--secondary-background-color,var(--au-card))!important;color:var(--text-color,var(--au-ink))!important;border-color:var(--au-line)!important;
+}
+div[data-testid="stTextInput"] input,div[data-testid="stTextArea"] textarea,div[data-testid="stNumberInput"] input,
+div[data-testid="stSelectbox"] [data-baseweb="select"]>div,div[data-testid="stMultiSelect"] [data-baseweb="select"]>div{
+ background:var(--secondary-background-color,var(--au-card))!important;color:var(--text-color,var(--au-ink))!important;border-color:var(--au-line)!important;
+}
+.stApp p,.stApp li,.stApp label,.stApp [data-testid="stMarkdownContainer"]{color:var(--text-color,var(--au-body));}
+.au-page-title,.result-title,.au-feature h3,.au-library-copy h2,.au-library-kicker,.au-result-count b{color:var(--text-color,var(--au-ink));}
+.au-library-banner{background:var(--secondary-background-color,var(--au-card));border-color:var(--au-line);}
+.au-library-copy p,.au-feature p,.result-authors{color:var(--text-color,var(--au-body));}
+div[data-testid="stExpander"] summary,div[data-testid="stTabs"] button{color:var(--text-color)!important;}
+.stButton>button[kind="secondary"]{color:var(--text-color)!important;border-color:var(--au-line)!important;background:var(--secondary-background-color)!important;}
+.au-btn{background:var(--secondary-background-color);color:var(--text-color)!important;border-color:var(--au-line);}
+.au-btn:hover{background:var(--background-color);}
+.au-trust{color:var(--text-color);}
 </style>
 """, unsafe_allow_html=True)
 
@@ -440,14 +467,36 @@ def render_admin():
                 st.error(str(exc))
     with tabs[3]:
         st.warning("Pilot operation writes eligible article metadata to Neon. It does not download or store PDF files.")
-        year = st.number_input("Publication year", min_value=2000, max_value=2026, value=2025)
-        st.info("AUORR will retrieve all records returned by the selected year's Scopus and Web of Science API searches. There is no fixed 25-record limit. API subscription limits, result-window rules and rate quotas still apply.")
-        confirm = st.checkbox("I authorise indexing all available records for this publication year.")
-        if st.button("Run year-wide indexing", disabled=not confirm):
+        year_options = list(range(2026, 1999, -1))
+        year = st.selectbox(
+            "Publication year",
+            options=year_options,
+            index=year_options.index(2025),
+            help="Choose the publication year to harvest from both indexing databases.",
+        )
+        records_per_call = st.selectbox(
+            "Records per API request",
+            options=[25],
+            index=0,
+            help="AUORR requests 25 records per API call and automatically continues with the next page.",
+        )
+        st.info(
+            f"Selected year: {year} · Page size: {records_per_call} records per API request. "
+            "AUORR automatically requests the next page until the provider has no more records "
+            "or its API access/result-window limit is reached. 25 is the per-request page size, "
+            "not the total indexing limit. Only Unpaywall-confirmed OA metadata is saved."
+        )
+        confirm = st.checkbox(
+            f"I authorise indexing all available {year} records from Scopus and Web of Science."
+        )
+        if st.button("Run indexing", disabled=not confirm, type="primary"):
             try:
                 from services.ingest import run_pilot
-                with st.spinner("Checking Scopus, Web of Science and OA locations..."):
-                    st.json(run_pilot(year=int(year)))
+                with st.spinner(
+                    f"Harvesting {year} records in batches of {records_per_call}, "
+                    "checking Open Access and saving eligible metadata..."
+                ):
+                    st.json(run_pilot(year=int(year), page_size=int(records_per_call)))
             except Exception as exc:
                 st.error(f"Indexing pilot failed: {exc}")
 
