@@ -110,7 +110,7 @@ def _as_text(value):
     return str(value).strip() or None
 
 
-def _scopus_records(year, limit=None):
+def _scopus_records(year, limit=None, page_size=25):
     """Fetch Alliance University Scopus records in 25-result pages.
 
     COMPLETE view supplies abstract text and author keywords when permitted
@@ -137,7 +137,7 @@ def _scopus_records(year, limit=None):
                 params={
                     "query": query,
                     "view": "COMPLETE",
-                    "count": SCOPUS_PAGE_SIZE,
+                    "count": int(page_size),
                     "start": start_at,
                 },
                 provider="Scopus",
@@ -217,14 +217,14 @@ def _scopus_records(year, limit=None):
             })
 
         start_at += len(entries)
-        if len(entries) < SCOPUS_PAGE_SIZE or (total is not None and start_at >= total):
+        if len(entries) < int(page_size) or (total is not None and start_at >= total):
             break
         time.sleep(0.25)
 
     return records, total if total is not None else len(records), warnings
 
 
-def _wos_records(year, limit=None):
+def _wos_records(year, limit=None, page_size=25):
     """Retrieve Alliance University Web of Science Starter records in 25-hit pages.
 
     Starter returns author keywords but its published Document model does not
@@ -242,7 +242,7 @@ def _wos_records(year, limit=None):
             headers={"X-ApiKey": key, "Accept": "application/json"},
             params={
                 "q": f'OG=("Alliance University") AND PY={int(year)}',
-                "db": "WOS", "limit": WOS_PAGE_SIZE, "page": page,
+                "db": "WOS", "limit": int(page_size), "page": page,
             },
             provider="Web of Science",
         )
@@ -313,7 +313,7 @@ def _wos_records(year, limit=None):
                 "landing": landing,
             })
 
-        if len(hits) < WOS_PAGE_SIZE or (total is not None and page * WOS_PAGE_SIZE >= total):
+        if len(hits) < int(page_size) or (total is not None and page * int(page_size) >= total):
             break
         page += 1
         time.sleep(0.5)
@@ -433,15 +433,19 @@ def _save_record(record, oa):
     return article_id
 
 
-def run_pilot(year=2025, limit=None):
-    """Index all API-returnable records for the selected year.
+def run_pilot(year=2025, limit=None, page_size=25):
+    """Index all API-returnable records for the selected year in fixed-size pages.
 
-    The optional limit argument is retained for backwards compatibility;
-    normal admin runs leave it unset and therefore have no AUORR record cap.
+    Page size is per API request, not a total record cap. Scopus COMPLETE
+    supports a maximum of 25 records per request.
     """
     year = int(year)
+    page_size = int(page_size)
+    if page_size != 25:
+        raise ValueError("AUORR uses 25 records per API request for Scopus COMPLETE pagination.")
     summary = {
-        "year": year, "record_limit_per_database": "all available API records" if limit is None else int(limit),
+        "year": year, "records_per_api_request": page_size,
+        "record_limit_per_database": "all available API records" if limit is None else int(limit),
         "Scopus": {"seen": 0, "oa_confirmed": 0, "saved": 0, "errors": []},
         "Web of Science": {"seen": 0, "oa_confirmed": 0, "saved": 0, "errors": []},
         "duplicates_or_missing_doi": 0,
@@ -454,10 +458,10 @@ def run_pilot(year=2025, limit=None):
                 with conn.cursor() as cur:
                     cur.execute(
                         "INSERT INTO sync_logs(source_name,status,message) VALUES (%s,'started',%s) RETURNING id",
-                        (provider, f"AUORR year-wide indexing for publication year {year}; all API-returnable records"),
+                        (provider, f"AUORR indexing for publication year {year}; {page_size} records per API request; all API-returnable records"),
                     )
                     log_id = cur.fetchone()["id"]
-            fetched = fetcher(year, limit)
+            fetched = fetcher(year, limit, page_size=page_size)
             records, total = fetched[0], fetched[1]
             fetch_warnings = fetched[2] if len(fetched) > 2 else []
             summary[provider]["seen"] = len(records)
@@ -497,7 +501,7 @@ def run_pilot(year=2025, limit=None):
                             "UPDATE sync_logs SET finished_at=NOW(),status='failed',message=%s WHERE id=%s",
                             (str(exc)[:2000],log_id),
                         )
-    summary["note"] = ("No fixed 25-record AUORR cap. Retrieval is paginated; actual coverage remains subject to "
+    summary["note"] = (f"Page size: {page_size} records per API request; no fixed 25-record total cap. Retrieval is paginated; actual coverage remains subject to "
                        "the provider API subscription, result-window rules, rate limits and daily quotas. "
                        "Only Unpaywall-confirmed open-access records are saved.")
     return summary
