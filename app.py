@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from database import get_connection, test_connection, get_schema_status
-from services.api_clients import test_scopus, test_wos, test_unpaywall, test_openalex
+from services.api_clients import test_scopus, test_wos, test_unpaywall, test_openalex, test_doaj
 
 st.set_page_config(page_title="AUORR | Alliance University", page_icon="📚", layout="wide")
 
@@ -525,7 +525,7 @@ def render_admin():
             except Exception as exc:
                 st.error(f"Database check failed: {exc}")
     with tabs[2]:
-        c1, c2, c3, c4 = st.columns(4)
+        c1, c2, c3, c4, c5 = st.columns(5)
         if c1.button("Test Scopus"):
             try:
                 st.json(test_scopus())
@@ -544,6 +544,11 @@ def render_admin():
         if c4.button("Test OpenAlex"):
             try:
                 st.json(test_openalex())
+            except Exception as exc:
+                st.error(str(exc))
+        if c5.button("Test DOAJ"):
+            try:
+                st.json(test_doaj())
             except Exception as exc:
                 st.error(str(exc))
     with tabs[3]:
