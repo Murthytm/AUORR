@@ -2,7 +2,7 @@
 
 Fetches all records the configured Scopus and Web of Science APIs make
 available for the selected publication year, then stores only records with
-a positive Unpaywall OA location. No PDF body is fetched or stored.
+a positive OA location from Unpaywall, OpenAlex or DOAJ. No PDF body is fetched or stored.
 """
 from datetime import datetime, timezone
 import re
@@ -388,6 +388,51 @@ def _openalex(doi):
     return None
 
 
+
+def _doaj_metadata(doi):
+    """Retrieve a matching DOAJ article record through its public, keyless API."""
+    url = "https://doaj.org/api/v4/search/articles/" + requests.utils.quote("doi:" + doi, safe=":")
+    response = requests.get(
+        url, headers={"Accept": "application/json", "User-Agent": "AUORR/1.0"},
+        timeout=30,
+    )
+    data = _response_summary(response, "DOAJ")
+    results = data.get("results") or []
+    if not results:
+        return None
+    bib = results[0].get("bibjson") or {}
+    identifiers = bib.get("identifier") or []
+    returned_doi = next((x.get("id") for x in identifiers
+                         if str(x.get("type", "")).lower() == "doi"), None)
+    if returned_doi and _clean_doi(returned_doi).lower() != doi.lower():
+        return None
+    journal = bib.get("journal") or {}
+    publisher = journal.get("publisher") or {}
+    authors = []
+    for author in bib.get("author") or []:
+        name = _as_text(author.get("name") if isinstance(author, dict) else author)
+        if name:
+            authors.append(name)
+    keywords = _as_text(bib.get("keywords"))
+    links = bib.get("link") or []
+    fulltext = next((x.get("url") for x in links
+                     if isinstance(x, dict) and x.get("url")), None)
+    return {
+        "authors": authors,
+        "abstract": _as_text(bib.get("abstract")),
+        "keywords": keywords,
+        "journal": _as_text(journal.get("title")),
+        "publisher": _as_text(publisher.get("name") if isinstance(publisher, dict) else publisher),
+        "landing": fulltext,
+        "oa": ({
+            "status": "open", "landing": fulltext, "pdf": None,
+            "license": None, "version": "publishedVersion",
+            "host_type": "publisher", "source": "DOAJ",
+        } if fulltext else None),
+        "source": "DOAJ",
+    }
+
+
 def _verify_pdf_url(url):
     """Verify direct HTTPS PDF links with headers only; never fetch PDF content."""
     if not url or not str(url).lower().startswith("https://"):
@@ -512,6 +557,20 @@ def run_pilot(year=2025, limit=None, page_size=25):
                     oa = _unpaywall(record["doi"])
                     if not oa:
                         oa = _openalex(record["doi"])
+
+                    # DOAJ supplements missing bibliographic metadata and is
+                    # the final OA-location fallback when its article record
+                    # supplies a full-text landing link.
+                    if (not oa or not record.get("abstract") or not record.get("keywords")
+                            or not record.get("authors") or not record.get("publisher")
+                            or not record.get("journal")):
+                        doaj = _doaj_metadata(record["doi"])
+                        if doaj:
+                            for field in ("abstract", "keywords", "authors", "publisher", "journal", "landing"):
+                                if not record.get(field) and doaj.get(field):
+                                    record[field] = doaj[field]
+                            if not oa and doaj.get("oa"):
+                                oa = doaj["oa"]
                     if not oa:
                         continue
                     summary[provider]["oa_confirmed"] += 1
@@ -543,5 +602,5 @@ def run_pilot(year=2025, limit=None, page_size=25):
                         )
     summary["note"] = (f"Page size: {page_size} records per API request; no fixed 25-record total cap. Retrieval is paginated; actual coverage remains subject to "
                        "the provider API subscription, result-window rules, rate limits and daily quotas. "
-                       "Only OA-confirmed records from Unpaywall or OpenAlex are saved.")
+                       "Only OA-confirmed records from Unpaywall, OpenAlex or DOAJ are saved.")
     return summary
