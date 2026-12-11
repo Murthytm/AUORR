@@ -98,3 +98,26 @@ def test_unpaywall():
         "oa_status": data.get("oa_status"),
         "has_best_oa_location": bool(data.get("best_oa_location")),
     }
+
+
+def test_openalex():
+    key = _secret("OPENALEX_API_KEY")
+    if not key:
+        raise RuntimeError("OPENALEX_API_KEY is missing from Streamlit Secrets.")
+    response = requests.get(
+        "https://api.openalex.org/works/https://doi.org/10.1038/nature12373",
+        params={"api_key": key},
+        headers={"Accept": "application/json"},
+        timeout=30,
+    )
+    data = _response_summary(response, "OpenAlex")
+    oa = data.get("open_access") or {}
+    best = data.get("best_oa_location") or {}
+    return {
+        "provider": "OpenAlex",
+        "status": "connected",
+        "is_open_access": bool(oa.get("is_oa")),
+        "oa_status": oa.get("oa_status"),
+        "has_landing_page": bool(best.get("landing_page_url")),
+        "has_pdf_link": bool(best.get("pdf_url")),
+    }
