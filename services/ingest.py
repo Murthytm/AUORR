@@ -16,6 +16,7 @@ from services.api_clients import _secret, _response_summary
 SCOPUS_PAGE_SIZE = 25
 WOS_PAGE_SIZE = 25
 UNPAYWALL_URL = "https://api.unpaywall.org/v2/"
+OPENALEX_URL = "https://api.openalex.org/works/https://doi.org/"
 
 
 def _api_get(url, *, headers, params, provider, timeout=60, max_retries=5):
@@ -347,7 +348,44 @@ def _unpaywall(doi):
         "license": license_value,
         "version": version,
         "host_type": best.get("host_type"),
+        "source": "Unpaywall",
     }
+
+
+
+def _openalex(doi):
+    """Find an OA location using OpenAlex when Unpaywall has no OA result."""
+    key = _secret("OPENALEX_API_KEY")
+    if not key:
+        return None
+    response = requests.get(
+        OPENALEX_URL + requests.utils.quote(doi, safe=""),
+        params={"api_key": key},
+        headers={"Accept": "application/json"},
+        timeout=30,
+    )
+    data = _response_summary(response, "OpenAlex")
+    if not data.get("open_access", {}).get("is_oa"):
+        return None
+    locations = data.get("locations") or []
+    preferred = data.get("best_oa_location")
+    for location in ([preferred] if preferred else []) + locations:
+        if not location:
+            continue
+        landing = location.get("landing_page_url")
+        pdf = location.get("pdf_url")
+        if landing or pdf:
+            source = location.get("source") or {}
+            return {
+                "status": "open",
+                "landing": landing or pdf,
+                "pdf": pdf,
+                "license": location.get("license"),
+                "version": location.get("version"),
+                "host_type": source.get("type") or "repository",
+                "source": "OpenAlex",
+            }
+    return None
 
 
 def _verify_pdf_url(url):
@@ -427,8 +465,8 @@ def _save_record(record, oa):
                     cur.execute(
                         """INSERT INTO oa_locations
                            (article_id,host_type,version,url,is_pdf,license,evidence_source)
-                           VALUES (%s,%s,%s,%s,%s,%s,'Unpaywall')""",
-                        (article_id,oa.get("host_type"),oa.get("version"),url,is_pdf,oa.get("license")),
+                           VALUES (%s,%s,%s,%s,%s,%s,%s)""",
+                        (article_id,oa.get("host_type"),oa.get("version"),url,is_pdf,oa.get("license"),oa.get("source") or "Unpaywall"),
                     )
     return article_id
 
@@ -473,6 +511,8 @@ def run_pilot(year=2025, limit=None, page_size=25):
                 try:
                     oa = _unpaywall(record["doi"])
                     if not oa:
+                        oa = _openalex(record["doi"])
+                    if not oa:
                         continue
                     summary[provider]["oa_confirmed"] += 1
                     _save_record(record, oa)
@@ -503,5 +543,5 @@ def run_pilot(year=2025, limit=None, page_size=25):
                         )
     summary["note"] = (f"Page size: {page_size} records per API request; no fixed 25-record total cap. Retrieval is paginated; actual coverage remains subject to "
                        "the provider API subscription, result-window rules, rate limits and daily quotas. "
-                       "Only Unpaywall-confirmed open-access records are saved.")
+                       "Only OA-confirmed records from Unpaywall or OpenAlex are saved.")
     return summary
