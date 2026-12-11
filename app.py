@@ -5,7 +5,7 @@ from pathlib import Path
 import streamlit as st
 
 from database import get_connection, test_connection, get_schema_status
-from services.api_clients import test_scopus, test_wos, test_unpaywall
+from services.api_clients import test_scopus, test_wos, test_unpaywall, test_openalex
 
 st.set_page_config(page_title="AUORR | Alliance University", page_icon="📚", layout="wide")
 
@@ -525,7 +525,7 @@ def render_admin():
             except Exception as exc:
                 st.error(f"Database check failed: {exc}")
     with tabs[2]:
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3, c4 = st.columns(4)
         if c1.button("Test Scopus"):
             try:
                 st.json(test_scopus())
@@ -539,6 +539,11 @@ def render_admin():
         if c3.button("Test Unpaywall"):
             try:
                 st.json(test_unpaywall())
+            except Exception as exc:
+                st.error(str(exc))
+        if c4.button("Test OpenAlex"):
+            try:
+                st.json(test_openalex())
             except Exception as exc:
                 st.error(str(exc))
     with tabs[3]:
@@ -560,7 +565,7 @@ def render_admin():
             f"Selected year: {year} · Page size: {records_per_call} records per API request. "
             "AUORR automatically requests the next page until the provider has no more records "
             "or its API access/result-window limit is reached. 25 is the per-request page size, "
-            "not the total indexing limit. Only Unpaywall-confirmed OA metadata is saved."
+            "not the total indexing limit. Unpaywall is checked first; OpenAlex is checked when Unpaywall has no OA location."
         )
         confirm = st.checkbox(
             f"I authorise indexing all available {year} records from Scopus and Web of Science."
