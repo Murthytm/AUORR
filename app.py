@@ -7,13 +7,18 @@ import streamlit as st
 from database import get_connection, test_connection, get_schema_status
 from services.api_clients import test_scopus, test_wos, test_unpaywall, test_openalex, test_doaj
 
-st.set_page_config(page_title="AUORR | Alliance University", page_icon="📚", layout="wide")
-
 # ──────────────────────────────────────────────────────────────────────────────
 # Assets
 # ──────────────────────────────────────────────────────────────────────────────
 ASSET_DIR = Path(__file__).parent / "assets"
 PAGE_SIZE = 25
+
+# Use the Alliance University logo as the browser tab favicon.
+st.set_page_config(
+    page_title="AUORR | Alliance University",
+    page_icon=str(ASSET_DIR / "alliance-university-logo.png"),
+    layout="wide",
+)
 
 
 def asset_data_uri(filename, mime):
