@@ -121,3 +121,26 @@ def test_openalex():
         "has_landing_page": bool(best.get("landing_page_url")),
         "has_pdf_link": bool(best.get("pdf_url")),
     }
+
+
+
+def test_doaj():
+    """Check the public DOAJ article search API; no API key is required."""
+    response = requests.get(
+        "https://doaj.org/api/v4/search/articles/doi:10.1371/journal.pone.0000001",
+        headers={"Accept": "application/json", "User-Agent": "AUORR/1.0"},
+        timeout=30,
+    )
+    data = _response_summary(response, "DOAJ")
+    results = data.get("results") or []
+    first = (results[0].get("bibjson") or {}) if results else {}
+    return {
+        "provider": "DOAJ",
+        "status": "connected",
+        "authentication": "Public API; no key required",
+        "sample_record_found": bool(results),
+        "sample_title": first.get("title"),
+        "has_abstract": bool(first.get("abstract")),
+        "has_authors": bool(first.get("author")),
+        "has_keywords": bool(first.get("keywords")),
+    }
