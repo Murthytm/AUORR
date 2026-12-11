@@ -391,6 +391,8 @@ def _openalex(doi):
 
 def _doaj_metadata(doi):
     """Retrieve a matching DOAJ article record through its public, keyless API."""
+    # DOAJ documents a limit of two requests per second.
+    time.sleep(0.55)
     url = "https://doaj.org/api/v4/search/articles/" + requests.utils.quote("doi:" + doi, safe=":")
     response = requests.get(
         url, headers={"Accept": "application/json", "User-Agent": "AUORR/1.0"},
