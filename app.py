@@ -610,10 +610,10 @@ def render_result_card(number, item):
                 actions.append(f'<a class="au-btn" href="{esc(doi_url)}" target="_blank" rel="noopener noreferrer">DOI / Publisher page ↗</a>')
         pdf_url = safe_url(item.get("pdf_url"))
         landing = safe_url(item.get("landing_page_url"))
-        if pdf_url and item.get("pdf_url_verified"):
-            actions.append(f'<a class="au-btn solid" href="{esc(pdf_url)}" target="_blank" rel="noopener noreferrer">📄 Open verified PDF</a>')
+        if pdf_url:
+            actions.append(f'<a class="au-btn solid" href="{esc(pdf_url)}" target="_blank" rel="noopener noreferrer">📄 Open PDF</a>')
         elif landing:
-            actions.append(f'<a class="au-btn solid" href="{esc(landing)}" target="_blank" rel="noopener noreferrer">Open OA full-text page ↗</a>')
+            actions.append(f'<a class="au-btn solid" href="{esc(landing)}" target="_blank" rel="noopener noreferrer">Open article page ↗</a>')
         else:
             actions.append('<span class="au-btn muted">No verified PDF link</span>')
 
@@ -644,7 +644,6 @@ def render_result_card(number, item):
                 st.write(f"**Indexing sources:** {item.get('indexing_sources') or 'Not supplied'}")
                 st.write(f"**Index verification evidence:** {item.get('indexing_evidence') or 'Not supplied'}")
                 st.write(f"**Source record ID(s):** {item.get('source_record_ids') or 'Not supplied'}")
-                st.write(f"**PDF URL verified:** {'Yes' if item.get('pdf_url') and item.get('pdf_url_verified') else 'No'}")
                 st.write(f"**DOI:** {doi or 'Not available'}")
             st.write(f"**Landing page:** {item.get('landing_page_url') or 'Not supplied'}")
 
@@ -712,14 +711,9 @@ if view == "results":
             subject_filter = st.multiselect("Subject", facet_values("subject"), key="result_subject_filter")
             journal_filter = st.multiselect("Journal", facet_values("journal"), key="result_journal_filter")
             publisher_filter = st.multiselect("Publisher", facet_values("publisher"), key="result_publisher_filter")
-            author_filter = st.text_input("Author name contains", key="result_author_filter")
-            host_filter = st.multiselect("Open-access host", facet_values("oa_hosts"), key="result_host_filter")
-            version_filter = st.multiselect("Open-access version", facet_values("oa_versions"), key="result_version_filter")
-            pdf_filter = st.selectbox("PDF availability", ["All records", "Verified PDF available", "No verified PDF"], key="result_pdf_filter")
             if st.button("Clear filters", key="clear_result_filters"):
                 for key in ["result_index_filter", "result_oa_filter", "result_license_filter", "result_year_filter", "result_type_filter",
-                            "result_subject_filter", "result_author_filter", "result_journal_filter", "result_publisher_filter",
-                            "result_host_filter", "result_version_filter", "result_pdf_filter"]:
+                            "result_subject_filter", "result_journal_filter", "result_publisher_filter"]:
                     st.session_state.pop(key, None)
                 st.rerun()
 
@@ -746,17 +740,6 @@ if view == "results":
             if journal_filter and item.get("journal") not in journal_filter:
                 continue
             if publisher_filter and item.get("publisher") not in publisher_filter:
-                continue
-            if author_filter and author_filter.lower() not in (item.get("authors") or "").lower():
-                continue
-            if host_filter and not {x.strip() for x in (item.get("oa_hosts") or "").split(",") if x.strip()}.intersection(host_filter):
-                continue
-            if version_filter and not {x.strip() for x in (item.get("oa_versions") or "").split(",") if x.strip()}.intersection(version_filter):
-                continue
-            has_pdf = bool(item.get("pdf_url") and item.get("pdf_url_verified"))
-            if pdf_filter == "Verified PDF available" and not has_pdf:
-                continue
-            if pdf_filter == "No verified PDF" and has_pdf:
                 continue
             filtered.append(item)
 
@@ -864,8 +847,7 @@ if submitted:
         }
         st.session_state["result_limit"] = PAGE_SIZE
         for key in ["result_index_filter", "result_oa_filter", "result_license_filter", "result_year_filter", "result_type_filter",
-                    "result_subject_filter", "result_author_filter", "result_journal_filter", "result_publisher_filter",
-                    "result_host_filter", "result_version_filter", "result_pdf_filter"]:
+                    "result_subject_filter", "result_journal_filter", "result_publisher_filter"]:
             st.session_state.pop(key, None)
         st.query_params["view"] = "results"
         st.rerun()
